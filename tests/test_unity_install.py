@@ -11,6 +11,10 @@ No valid Unity Editor license found. Please activate your license.
 OK_LOG = """[Licensing::Module] Successfully resolved entitlement details
 Exiting batchmode successfully now!
 """
+NOISY_OK_LOG = """[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Module] Successfully launched the LicensingClient
+Exiting batchmode successfully now!
+"""
 
 
 class StatusTest(unittest.TestCase):
@@ -22,6 +26,7 @@ class StatusTest(unittest.TestCase):
     def test_licence_log_parsing(self):
         self.assertFalse(unity_install.log_says_licensed(NO_LICENSE_LOG, 1))
         self.assertTrue(unity_install.log_says_licensed(OK_LOG, 0))
+        self.assertTrue(unity_install.log_says_licensed(NOISY_OK_LOG, 0))
         self.assertFalse(unity_install.log_says_licensed(OK_LOG, 1))
 
     def test_licensed_runs_a_throwaway_project(self):
