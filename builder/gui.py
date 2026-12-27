@@ -37,6 +37,7 @@ class Services:
     cf_login: Callable[[], bool] = lambda: True
     open_hub: Callable[[], None] = lambda: None
     open_path: Callable[[Path], None] = lambda p: None
+    check_voices: Callable = lambda p: None
 
 
 def real_services() -> Services:
@@ -49,7 +50,7 @@ def real_services() -> Services:
         else:
             os.startfile(str(p))  # noqa: S606
 
-    return Services(check_game=inputs.check_game, check_apk=inputs.check_apk,
+    return Services(check_voices=inputs.check_voices, check_game=inputs.check_game, check_apk=inputs.check_apk,
                     unity_status=lambda: unity_install.status(),
                     hub_installed=lambda: unity_install.hub_exe().is_file(),
                     open_url=webbrowser.open, build=steps.build,
@@ -72,6 +73,7 @@ class Window(QWidget):
         self.game_paths: dict[str, Path | None] = {"base": None, "update": None}
         self.apk: Path | None = None
         self.apk_ok = False
+        self.voices: Path | None = None
         self.unity_state = "unknown"
         self.output: Path | None = None
         self.bridge = _Bridge()
@@ -148,6 +150,18 @@ class Window(QWidget):
         self.try_untested.setVisible(False)
         self.try_untested.toggled.connect(lambda _: self._update_nav())
         lay.addWidget(self.try_untested)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(t["voices"]))
+        for key, pick in (("game.folder", lambda: self._pick_voices(folder=True)),
+                          ("game.pkg", lambda: self._pick_voices(folder=False)),
+                          ("voices.remove", lambda: self.set_voices(None))):
+            button = QPushButton(t[key])
+            button.clicked.connect(lambda _=False, f=pick: f())
+            row.addWidget(button)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.voices_status = self._label(t["voices.note"])
+        lay.addWidget(self.voices_status)
 
     def _page_apk(self, lay) -> None:
         t = self.t
@@ -295,6 +309,26 @@ class Window(QWidget):
             self.game_status[role].setText(f"{path.name}: {e}")
         self._update_nav()
 
+    def _pick_voices(self, folder: bool) -> None:
+        if folder:
+            path = QFileDialog.getExistingDirectory(self, self.t["voices"])
+        else:
+            path, _ = QFileDialog.getOpenFileName(self, self.t["voices"], "", "PS4 package (*.pkg)")
+        if path:
+            self.set_voices(Path(path))
+
+    def set_voices(self, path: Path | None) -> None:
+        self.voices = None
+        text = self.t["voices.note"]
+        if path:
+            try:
+                self.s.check_voices(path)
+                self.voices = path
+                text = f"{path.name}: OK"
+            except Exception as e:  # noqa: BLE001 - shown to the player
+                text = f"{path.name}: {e}"
+        self.voices_status.setText(text)
+
     def _pick_apk(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, self.t["apk.pick"], "", "Android app (*.apk)")
         if path:
@@ -331,7 +365,8 @@ class Window(QWidget):
         return steps.Choices(base=self.game_paths["base"], update=self.game_paths["update"],
                              apk=None if (self.no_apk.isChecked() and not self.apk_ok) else self.apk,
                              host="account" if self.use_account.isChecked() else "tunnel",
-                             out=out, work=out / ".build", untested_ok=self.try_untested.isChecked())
+                             out=out, work=out / ".build", untested_ok=self.try_untested.isChecked(),
+                             voices=self.voices)
 
     def start_build(self) -> None:
         c = self.choices()

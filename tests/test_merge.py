@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pipeline import merge
+from pipeline import merge, voices
 
 
 def tree_hash(root: Path) -> str:
@@ -32,6 +32,22 @@ class MergeTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_extra_voices_are_added_and_enabled(self):
+        audio = voices.AUDIO
+        donor = Path(self.tmp.name) / "donor"
+        for root, language, data in ((self.base, "English(UK)", b"BKHD"), (self.base, "Danish", b"junk"),
+                                     (donor, "French(France)", b"BKHD"), (donor, "English(UK)", b"BKHD")):
+            (root / audio / language).mkdir(parents=True)
+            (root / audio / language / "a.bnk").write_bytes(data)
+        (self.base / voices.LANGUAGE_INFO).parent.mkdir(parents=True)
+        (self.base / voices.LANGUAGE_INFO).write_text("2,23")
+        extra = voices.select(donor, self.base, self.patch)
+        self.assertEqual(list(extra), ["French(France)"])
+        merge.merge(self.base, self.patch, self.out, extra)
+        self.assertTrue((self.out / audio / "French(France)" / "a.bnk").is_file())
+        self.assertEqual((self.out / voices.LANGUAGE_INFO).read_text(), "2,23,3")
+        self.assertEqual((self.base / voices.LANGUAGE_INFO).read_text(), "2,23")
 
     def test_patch_file_wins(self):
         merge.merge(self.base, self.patch, self.out)

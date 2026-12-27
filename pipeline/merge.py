@@ -17,6 +17,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline import voices
+
 MANIFEST = ".merge-manifest.json"
 
 
@@ -68,9 +70,13 @@ class MergeError(Exception):
     pass
 
 
-def merge(base: Path, patch: Path, out: Path) -> MergeResult:
+def merge(base: Path, patch: Path, out: Path, extra_voices: dict[str, Path] | None = None) -> MergeResult:
+    """extra_voices: {language: folder} from pipeline.voices.select, added to the game."""
     base, patch, out = Path(base), Path(patch), Path(out)
     plan = _plan(base, patch)
+    for language, folder in (extra_voices or {}).items():
+        for rel, src in _scan(folder).items():
+            plan[(voices.AUDIO / language / rel).as_posix()] = (src, "voices")
     digest = _digest(plan)
     from_patch = sum(1 for _, o in plan.values() if o == "patch")
     manifest = out / MANIFEST
@@ -90,6 +96,8 @@ def merge(base: Path, patch: Path, out: Path) -> MergeResult:
     have = sum(len(files) for _d, _s, files in os.walk(tmp))
     if have != len(plan):  # something deleted files meanwhile (another builder, a full disk)
         raise MergeError(f"merge produced {have} of {len(plan)} files; run it again")
+    if extra_voices:
+        voices.enable(tmp, extra_voices)
     (tmp / MANIFEST).write_text(json.dumps({"digest": digest, "files": len(plan), "from_patch": from_patch}))
     if out.exists():
         shutil.rmtree(out)
