@@ -856,6 +856,19 @@ def iter_chunks(data: bytes):
         pos += 8 + size
 
 
+def not_installed(folder: Path) -> bool:
+    """True for a language folder whose banks are all filler: a dump of a console that did not
+    install that language keeps the file names and sizes but not the audio."""
+    banks = list(Path(folder).glob("*.bnk"))
+    if not banks:
+        return False
+    for bank in banks:
+        with open(bank, "rb") as f:
+            if f.read(4) == b"BKHD":
+                return False
+    return True
+
+
 def read_stmg(r: Reader) -> dict:
     out = {"settings": {"volumeThreshold": _f(r.f32()), "maxVoices": r.u16()}}
     n = r.u32()

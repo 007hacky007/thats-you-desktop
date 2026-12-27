@@ -702,6 +702,8 @@ def discover(source_root: Path) -> list[tuple[str, Path]]:
     folders = sorted((p for p in Path(source_root).iterdir() if p.is_dir()),
                      key=lambda p: (p.name != LI_FOLDER, p.name.lower()))
     for f in folders:
+        if f.name != LI_FOLDER and wb.not_installed(f):
+            continue
         for b in sorted(f.glob("*.bnk"), key=lambda p: p.name.lower()):
             out.append((f.name, b))
     return out
@@ -717,6 +719,9 @@ def _write(path: Path, payload: bytes, written: set) -> None:
 def build(source_root: Path, out_root: Path, *, report_dir: Path, names: Path | None = None, log=print) -> dict:
     source_root, out_root, report_dir = Path(source_root), Path(out_root), Path(report_dir)
     name_map = load_names(names)
+    for f in sorted(source_root.iterdir()):
+        if f.is_dir() and f.name != LI_FOLDER and wb.not_installed(f):
+            log(f"audio graph: skipping {f.name}: this dump does not contain that language")
     banks = []
     for folder, path in discover(source_root):
         parsed = wb.read_bank(path.read_bytes())
