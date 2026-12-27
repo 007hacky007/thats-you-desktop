@@ -283,13 +283,17 @@ def plan(c: Choices) -> list[Step]:
     def after(name):
         return lambda ctx: _digest(name, _inputs_key(ctx), ctx.choices.apk is None)
 
+    def project_digest(ctx):
+        from pipeline import build_all
+        return _digest("project", _inputs_key(ctx), ctx.choices.apk is None, build_all.GameEdits.digest())
+
     return [
         Step("inputs", 0.04, step_inputs, inputs_key),
         Step("unity", 0.02, step_unity),
         Step("merge", 0.03, step_merge, after("merge")),
         Step("extract-game", 0.20, step_extract_game, after("extract-game")),
         Step("extract-app", 0.03, step_extract_app, after("extract-app")),
-        Step("project", 0.55, step_project, after("project")),
+        Step("project", 0.55, step_project, project_digest),
         Step("phone-page", 0.02, step_phone_page),
         Step("hosting", 0.02, step_hosting),
         Step("player", 0.08, step_player),
