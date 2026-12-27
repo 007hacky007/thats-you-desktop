@@ -245,7 +245,8 @@ def _atomic_write(dst: Path, data: bytes) -> None:
 
 
 def _vgm_decode(src: Path, dst: Path) -> None:
-    r = subprocess.run([_W["vg"], "-i", "-o", str(dst), str(src)], capture_output=True, text=True, timeout=600)
+    r = subprocess.run([_W["vg"], "-i", "-o", str(dst), str(src)], capture_output=True, text=True, timeout=600,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console per file
     if r.returncode != 0 or not dst.is_file():
         tail = (r.stderr or r.stdout).strip().splitlines()[-1:] or ["no output"]
         raise RuntimeError(f"vgmstream failed: {tail[0]}")
