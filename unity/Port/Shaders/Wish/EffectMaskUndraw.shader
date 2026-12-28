@@ -7,7 +7,7 @@ Shader "Wish/Effect Unmask" {
         Tags { "RenderType" = "Opaque" "IgnoreProjector" = "True" }
 
         Pass {
-            ZTest LEqual
+            ZTest Always
             ZWrite Off
             Cull Off
             ColorMask R
