@@ -51,12 +51,29 @@ namespace PortPad
             return false;
         }
 
+        float m_lastPad = -1f, m_lastKey = 1f;  // keyboard wins while no pad input was ever seen
+
+        // A driver can report a phantom gamepad (e.g. the Xbox synthetic bus on Windows), so
+        // "is a pad there" is unreliable. Show hints for the device actually used last: any
+        // real pad button switches to glyphs, any keyboard key switches back to keycaps.
+        bool PadActive()
+        {
+            for (KeyCode k = KeyCode.JoystickButton0; k <= KeyCode.JoystickButton19; k++)
+                if (Input.GetKey(k))
+                    return true;
+            return false;
+        }
+
         void Update()
         {
             if (Time.unscaledTime < m_next)
                 return;
             m_next = Time.unscaledTime + 0.2f;
-            m_keyboard = Enabled && PortPadKeyboard.Enabled && !GamepadConnected();
+            if (PadActive())
+                m_lastPad = Time.unscaledTime;
+            else if (Input.anyKey)
+                m_lastKey = Time.unscaledTime;
+            m_keyboard = Enabled && PortPadKeyboard.Enabled && m_lastKey >= m_lastPad;
             foreach (var t in FindObjectsByType<UITexture>(FindObjectsInactive.Include))
             {
                 Texture n = Swap(t, t.mainTexture);
