@@ -26,7 +26,7 @@ HUB_URLS = {
     "win32": "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup-x64.exe",
 }
 LICENCE_ERRORS = ("No valid Unity Editor license", "license is not active", "Failed to activate",
-                  "No ULF license found", "LicensingClient has failed")
+                  "No ULF license found")
 
 
 class UnityInstallError(Exception):
