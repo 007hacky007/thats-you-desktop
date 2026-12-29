@@ -76,7 +76,7 @@ You build the game yourself from your own copy, with a small builder app. You ch
   <img src="screenshots/builder.png" width="600" alt="The builder app: choose your game and its update">
 </p>
 
-1. **Get your game files.** A backup of your PS4 copy of That's You! and its update, as folders or as decrypted backup `.pkg` files. Tested with the European release CUSA08389 and update 1.05; other regions may work but are untested.
+1. **Get your game files.** A backup of your PS4 copy of That's You! and its update, as folders or as backup `.pkg` files. Tested with the European release CUSA08389 and update 1.05; other regions may work but are untested.
 2. **Get the phone app.** The Android app's APK file, version 1.6 (`com.playstation.iwyk`). The phones take their look and translations from it; the builder's **Find it** button helps you search. If you really cannot get it, the builder can continue without it, but then the phones show a plain English-only page without the original art, and that mode is not really tested.
 3. **Install Unity Hub** from [unity.com/download](https://unity.com/download) and sign in to it with a free Unity account. The builder installs the right Unity version by itself.
 4. **Download the builder** from the [latest release](../../releases/latest): `ThatsYou-Builder-macOS.dmg` for a Mac, `ThatsYou-Builder-Windows.exe` for a PC.
