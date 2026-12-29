@@ -138,6 +138,69 @@ class PkgTest(unittest.TestCase):
                 pkg.read_header(p)
 
 
+class FakeKeyTest(unittest.TestCase):
+    """A package whose image key is not derived from the zero passcode."""
+    CID = "EP9000-CUSA08389_00-1705161243TYM1E2"
+    EKPFS = bytes(range(32))
+
+    @staticmethod
+    def _wrap(data: bytes, modulus: bytes) -> bytes:
+        m = b"\0\x02" + b"\x11" * (len(modulus) - 3 - len(data)) + b"\0" + data
+        return pow(int.from_bytes(m, "big"), 65537, int.from_bytes(modulus, "big")).to_bytes(len(modulus), "big")
+
+    def package(self, ekpfs: bytes, flag: bool, really_new: bool) -> bytes:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        table, keys_at, image_at, pfs_at = 0x1000, 0x2000, 0x3000, 0x4000
+        dk3 = b"d" * 32
+        meta = (pkg.IMAGE_KEY, 0, 0x80000000, 0x3000, image_at, 0x100)
+        k = pkg.hashlib.sha256(struct.pack(">IIIIII", *meta) + bytes(8) + dk3).digest()
+        enc = Cipher(algorithms.AES(k[16:]), modes.CBC(k[:16])).encryptor()
+        image_key = enc.update(self._wrap(ekpfs, pkg._FAKE_MODULUS)) + enc.finalize()
+        keys = bytearray(0x800)
+        keys[0x400:0x500] = self._wrap(dk3, pkg._DK3_MODULUS)
+        img = bytearray(plain_image({"pfs_image.dat": b"inner"}))
+        img[0x370:0x380] = b"s" * 16
+        tweak, data, _sign = pkg.pfs_keys(ekpfs, b"s" * 16, really_new)
+        for s in range(1, len(img) // pkg.SECTOR):
+            e = Cipher(algorithms.AES(data + tweak), modes.XTS(s.to_bytes(16, "little"))).encryptor()
+            img[s * pkg.SECTOR:(s + 1) * pkg.SECTOR] = e.update(bytes(img[s * pkg.SECTOR:(s + 1) * pkg.SECTOR]))
+        head = bytearray(pfs_at)
+        head[:4] = b"\x7fCNT"
+        struct.pack_into(">I", head, 0x10, 2)
+        struct.pack_into(">I", head, 0x18, table)
+        head[0x40:0x40 + 36] = self.CID.encode()
+        struct.pack_into(">QQQ", head, 0x408, pkg.NEW_CRYPT if flag else 0, pfs_at, len(img))
+        struct.pack_into(">IIIIIIQ", head, table, pkg.ENTRY_KEYS, 0, 0, 0, keys_at, len(keys), 0)
+        struct.pack_into(">IIIIIIQ", head, table + 32, *meta, 0)
+        head[keys_at:keys_at + 0x800] = keys
+        head[image_at:image_at + 0x100] = image_key
+        return bytes(head) + bytes(img)
+
+    def open(self, blob: bytes) -> bytes:
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.pkg"
+            p.write_bytes(blob)
+            img = pkg.open_outer(p)
+            try:
+                return b"".join(img.iter_file(img.find("uroot", "pfs_image.dat")[0]))
+            finally:
+                img.close()
+
+    def test_key_is_recovered_from_the_package(self):
+        for flag, really in ((False, False), (True, True), (False, True), (True, False)):
+            with self.subTest(flag=flag, really=really):
+                self.assertEqual(self.open(self.package(self.EKPFS, flag, really)), b"inner")
+
+    def test_zero_passcode_still_works(self):
+        self.assertEqual(self.open(self.package(pkg.ekpfs_from_passcode(self.CID), False, False)), b"inner")
+
+    def test_package_without_a_usable_key_is_refused(self):
+        blob = bytearray(self.package(self.EKPFS, False, False))
+        blob[0x2400:0x2500] = bytes(0x100)
+        with self.assertRaises(pkg.PkgError):
+            self.open(bytes(blob))
+
+
 if __name__ == "__main__":
     unittest.main()
 

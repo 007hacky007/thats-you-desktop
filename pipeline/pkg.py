@@ -229,15 +229,16 @@ def open_outer(path: Path, passcode: str = ZERO_PASSCODE) -> pfs.Image:
             candidates.append(fake)
     except (PkgError, ValueError):
         pass
-    errors = []
+    error: Exception | None = None
     new_crypt = bool(h["pfs_flags"] & NEW_CRYPT)
     for ekpfs in candidates:
         for variant in (new_crypt, not new_crypt):
             try:
                 return _open_pfs(path, h, seed, bs, ekpfs, variant)
             except Exception as e:  # noqa: BLE001 - try the next key/KDF, then report the last failure
-                errors.append(e)
-    raise PkgError(f"could not read the package image ({errors[-1]})") from errors[-1]
+                if variant == new_crypt:  # the other variant only fails with noise
+                    error = e
+    raise PkgError(f"could not read the package image ({error})") from error
 
 
 def unpack(path: Path, out: Path, scratch: Path, passcode: str = ZERO_PASSCODE, log=print) -> int:
