@@ -38,7 +38,15 @@ HELPERS = r'''
 		case 7: return "Portugu\u00eas";
 		case 8: return "Polski";
 		case 9: return "\u0420\u0443\u0441\u0441\u043a\u0438\u0439";
+		case 12: return "Dansk";
+		case 13: return "Suomi";
+		case 14: return "Norsk";
+		case 15: return "Svenska";
 		case 16: return "Nederlands";
+		case 17: return "T\u00fcrk\u00e7e";
+		case 21: return "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac";
+		case 23: return "\u010ce\u0161tina";
+		case 24: return "Magyar";
 		default: return null;
 		}
 	}
