@@ -1,20 +1,12 @@
-// Host stand-in for the PS4 hardware JPEG decoder plugin ("PS4JpegDec").
+// PC implementation of the PS4 hardware JPEG decoder plugin ("PS4JpegDec"), used for the phones'
+// portraits, drawings and photos. It keeps the surface the game uses; Unity does the decoding.
+// Output rows are top to bottom, as on the PS4.
 //
-// The PS4 build decoded phone portraits and thumbnails through
-// libSceJpegDec. There is no such library on the host, so this class keeps
-// the public surface the game uses (parameter structs, enums and static
-// entry points) and reports that decoding is unavailable. JpegDecode then
-// takes its normal error path.
-//
-// Module load, memory query, create and delete succeed; ParseHeader and
-// Decode fail with a negative SCE-style error code and leave a zeroed image
-// info behind. A real managed codec belongs to the phone-data plan.
-//
-// These methods are called from JpegDecode's worker thread, so they must not
-// touch the Unity API.
+// These methods are called from JpegDecode's worker thread.
 
 using System;
 using System.Runtime.InteropServices;
+using UnityEngine;
 
 public class PS4JpegDec
 {
@@ -97,17 +89,10 @@ public class PS4JpegDec
         SCE_JPEG_DEC_PIXEL_FORMAT_Y8 = 11
     }
 
-    // Negative result returned by ParseHeader and Decode: the decoder is not
-    // available on this platform. Any negative value sends JpegDecode down its
-    // error path.
-    private const int ErrorNotAvailable = unchecked((int)0x80650101);
+    // Negative result for data that is not a readable JPEG.
+    private const int ErrorBadData = unchecked((int)0x80650101);
 
-    // Size the caller allocates as decoder work memory. Kept small; the
-    // stand-in never touches it.
     private const int WorkMemorySize = 64;
-
-    // Placeholder handle so the caller sees a non-null handle and calls
-    // Delete during its cleanup.
     private static readonly IntPtr DummyHandle = new IntPtr(1);
 
     public static int LoadModule()
@@ -138,23 +123,62 @@ public class PS4JpegDec
 
     public static int ParseHeader(IntPtr param, IntPtr imageInfo, byte[] jpegMemAddr, uint jpegMemSize)
     {
-        // The caller reads the image info back even when parsing fails, so
-        // hand it zeros rather than uninitialised memory.
-        ClearImageInfo(imageInfo);
-        return ErrorNotAvailable;
+        var info = default(SceJpegDecImageInfo);
+        int result = ErrorBadData;
+        int i = 2;
+        int size = (int)Math.Min(jpegMemSize, (uint)jpegMemAddr.Length);
+        while (size > 4 && jpegMemAddr[0] == 0xFF && jpegMemAddr[1] == 0xD8 && i + 9 < size && jpegMemAddr[i] == 0xFF)
+        {
+            byte marker = jpegMemAddr[i + 1];
+            if (marker == 0xFF)
+            {
+                i++;
+                continue;
+            }
+            if (marker >= 0xC0 && marker <= 0xC2)
+            {
+                info.imageHeight = info.outputImageHeight = (uint)((jpegMemAddr[i + 5] << 8) | jpegMemAddr[i + 6]);
+                info.imageWidth = info.outputImageWidth = (uint)((jpegMemAddr[i + 7] << 8) | jpegMemAddr[i + 8]);
+                info.coefficientMemSize = WorkMemorySize;
+                result = 0;
+                break;
+            }
+            i += 2 + ((jpegMemAddr[i + 2] << 8) | jpegMemAddr[i + 3]);
+        }
+        Marshal.StructureToPtr(info, imageInfo, false);
+        return result;
     }
 
     public static int Decode(IntPtr handle, IntPtr param, IntPtr imageInfo, byte[] jpegMemAddr, uint jpegMemSize, byte[] imageMemAddr, uint imageMemSize)
     {
-        ClearImageInfo(imageInfo);
-        return ErrorNotAvailable;
-    }
-
-    private static void ClearImageInfo(IntPtr imageInfo)
-    {
-        if (imageInfo != IntPtr.Zero)
+        var data = new byte[jpegMemSize];
+        Array.Copy(jpegMemAddr, data, data.Length);
+        bool bgra = ((SceJpegDecDecodeParam)Marshal.PtrToStructure(param, typeof(SceJpegDecDecodeParam))).pixelFormat
+            == (ushort)SceJpegDecPixelFormat.SCE_JPEG_DEC_PIXEL_FORMAT_B8G8R8A8;
+        int result = ErrorBadData;
+        PortJpegMainThread.Run(() =>
         {
-            Marshal.StructureToPtr(default(SceJpegDecImageInfo), imageInfo, false);
-        }
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            bool loaded = texture.LoadImage(data, false);
+            if (!loaded)
+                Debug.LogWarning("[PortJpeg] Texture2D.LoadImage failed: " + data.Length + " bytes");
+            if (loaded && texture.width * texture.height * 4 <= imageMemAddr.Length)
+            {
+                Color32[] pixels = texture.GetPixels32();
+                int width = texture.width, height = texture.height, at = 0;
+                for (int y = height - 1; y >= 0; y--)
+                    for (int x = 0; x < width; x++)
+                    {
+                        Color32 c = pixels[y * width + x];
+                        imageMemAddr[at++] = bgra ? c.b : c.r;
+                        imageMemAddr[at++] = c.g;
+                        imageMemAddr[at++] = bgra ? c.r : c.b;
+                        imageMemAddr[at++] = c.a;
+                    }
+                result = 0;
+            }
+            UnityEngine.Object.Destroy(texture);
+        });
+        return result;
     }
 }

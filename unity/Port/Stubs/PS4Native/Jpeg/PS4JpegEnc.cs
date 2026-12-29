@@ -1,19 +1,12 @@
-// Host stand-in for the PS4 hardware JPEG encoder plugin ("PS4JpegEnc").
+// PC implementation of the PS4 hardware JPEG encoder plugin ("PS4JpegEnc"), used for the player
+// thumbnails. Input rows are top to bottom, as on the PS4; Encode returns the JPEG's size.
 //
-// The PS4 build encoded player thumbnails through libSceJpegEnc. There is no
-// such library on the host, so this class keeps the public surface the game
-// uses (enums, parameter structs and static entry points) and reports that
-// encoding is unavailable. JpegEncode then takes its normal error path.
-//
-// Module load, create and delete succeed so the caller's setup and cleanup
-// run as usual; Encode fails with a negative SCE-style error code. A real
-// managed codec belongs to the phone-data plan.
-//
-// These methods are called from JpegEncode's worker thread, so they must not
-// touch the Unity API.
+// These methods are called from JpegEncode's worker thread; EncodeArrayToJPG is thread safe.
 
 using System;
 using System.Runtime.InteropServices;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 
 public class PS4JpegEnc
 {
@@ -75,9 +68,8 @@ public class PS4JpegEnc
         public uint processedHeight;
     }
 
-    // Negative result returned by Encode: the encoder is not available on
-    // this platform. Any negative value sends JpegEncode down its error path.
-    private const int ErrorNotAvailable = unchecked((int)0x80650001);
+    // Negative result for an image the buffers cannot hold.
+    private const int ErrorBadImage = unchecked((int)0x80650001);
 
     // Size the caller allocates as encoder work memory. Kept small; the
     // stand-in never touches it.
@@ -115,11 +107,27 @@ public class PS4JpegEnc
 
     public static int Encode(IntPtr handle, IntPtr param, IntPtr outputInfo, byte[] imageMemAddr, byte[] jpegMemAddr, uint imageMemSize, uint jpegMemSize)
     {
-        // Leave a defined (empty) result behind for anyone reading it.
-        if (outputInfo != IntPtr.Zero)
+        var p = (SceJpegEncEncodeParam)Marshal.PtrToStructure(param, typeof(SceJpegEncEncodeParam));
+        int row = (int)p.imageWidth * 4, height = (int)p.imageHeight, pitch = (int)p.imagePitch;
+        if (row <= 0 || height <= 0 || pitch < row || (long)pitch * height > imageMemAddr.Length)
         {
-            Marshal.StructureToPtr(default(SceJpegEncOutputInfo), outputInfo, false);
+            return ErrorBadImage;
         }
-        return ErrorNotAvailable;
+        // Unity expects the bottom row first.
+        var pixels = new byte[row * height];
+        for (int y = 0; y < height; y++)
+        {
+            Array.Copy(imageMemAddr, y * pitch, pixels, (height - 1 - y) * row, row);
+        }
+        GraphicsFormat format = p.pixelFormat == (ushort)SceJpegEncPixelFormat.SCE_JPEG_ENC_PIXEL_FORMAT_B8G8R8A8
+            ? GraphicsFormat.B8G8R8A8_SRGB : GraphicsFormat.R8G8B8A8_SRGB;
+        byte[] jpeg = ImageConversion.EncodeArrayToJPG(pixels, format, p.imageWidth, p.imageHeight, 0, 75);
+        if (jpeg == null || jpeg.Length > jpegMemAddr.Length)
+        {
+            return ErrorBadImage;
+        }
+        Array.Copy(jpeg, jpegMemAddr, jpeg.Length);
+        Marshal.StructureToPtr(new SceJpegEncOutputInfo { dataSize = (uint)jpeg.Length, processedHeight = p.imageHeight }, outputInfo, false);
+        return jpeg.Length;
     }
 }
