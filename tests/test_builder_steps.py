@@ -102,6 +102,21 @@ class FinishTest(unittest.TestCase):
             self.assertFalse(build.exists())
 
 
+class ProjectDigestTest(unittest.TestCase):
+    def test_project_is_redone_when_the_game_edits_change(self):
+        from pipeline import build_all
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("base", "upd", "a.apk"):
+                (Path(d) / name).write_text(name)
+            c = choices(Path(d))
+            step = next(s for s in steps.plan(c) if s.name == "project")
+            ctx = steps.Context(c)
+            before = step.digest(ctx)
+            self.assertEqual(before, step.digest(ctx))
+            with mock.patch.object(build_all.GameEdits, "digest", return_value="x"):
+                self.assertNotEqual(before, step.digest(ctx))
+
+
 if __name__ == "__main__":
     unittest.main()
 
