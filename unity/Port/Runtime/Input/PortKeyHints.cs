@@ -43,14 +43,6 @@ namespace PortPad
                 s_instance = null;
         }
 
-        public static bool GamepadConnected()
-        {
-            foreach (string n in Input.GetJoystickNames())
-                if (!string.IsNullOrEmpty(n))
-                    return true;
-            return false;
-        }
-
         float m_lastPad = -1f, m_lastKey = 1f;  // keyboard wins while no pad input was ever seen
 
         // A driver can report a phantom gamepad (e.g. the Xbox synthetic bus on Windows), so
@@ -66,13 +58,14 @@ namespace PortPad
 
         void Update()
         {
-            if (Time.unscaledTime < m_next)
-                return;
-            m_next = Time.unscaledTime + 0.2f;
+            // Every frame: a short press fits between two of the slower updates below.
             if (PadActive())
                 m_lastPad = Time.unscaledTime;
             else if (Input.anyKey)
                 m_lastKey = Time.unscaledTime;
+            if (Time.unscaledTime < m_next)
+                return;
+            m_next = Time.unscaledTime + 0.2f;
             m_keyboard = Enabled && PortPadKeyboard.Enabled && m_lastKey >= m_lastPad;
             foreach (var t in FindObjectsByType<UITexture>(FindObjectsInactive.Include))
             {
