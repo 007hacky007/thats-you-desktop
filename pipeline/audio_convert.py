@@ -117,7 +117,7 @@ def enumerate_sources(source_root: Path, wanted: dict[str, set[int]] | None = No
     externals: list[Source] = []
     info: dict[str, dict] = {}
     for folder in sorted(p.name for p in source_root.iterdir() if p.is_dir()):
-        if folder != "LocaleIndependent" and wwise_bank.not_installed(source_root / folder):
+        if folder != LI_FOLDER and wwise_bank.not_installed(source_root / folder):
             continue
         scope = _scope_of(folder)
         meta = info.setdefault(scope, {"language": "" if scope == LI else folder, "externalPrefix": "",
