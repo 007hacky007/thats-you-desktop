@@ -162,7 +162,7 @@ public class PS4JpegDec
             bool loaded = texture.LoadImage(data, false);
             if (!loaded)
                 Debug.LogWarning("[PortJpeg] Texture2D.LoadImage failed: " + data.Length + " bytes");
-            if (loaded && texture.width * texture.height * 4 <= imageMemAddr.Length)
+            if (loaded && (long)texture.width * texture.height * 4 <= imageMemAddr.Length)
             {
                 Color32[] pixels = texture.GetPixels32();
                 int width = texture.width, height = texture.height, at = 0;
