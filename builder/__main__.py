@@ -1,5 +1,5 @@
 """Builder without a window: python3 -m builder --base X --update Y [--apk Z | --no-apk]
-[--host tunnel|account] --out DIR [--work DIR] [--try-untested]. With no arguments it opens the window."""
+[--voices PKG] [--host tunnel|account] --out DIR [--work DIR] [--try-untested]. With no arguments it opens the window."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,8 @@ def main(argv=None) -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--apk", type=Path, help="the That's You! app 1.6 (recommended)")
     g.add_argument("--no-apk", action="store_true", help="build without the app (plain English-only phone page, not tested)")
+    ap.add_argument("--voices", type=Path, help="optional: another release (folder or .pkg) to take "
+                                                "the voice languages your game lacks from")
     ap.add_argument("--host", choices=("tunnel", "account"), default="tunnel")
     ap.add_argument("--out", type=Path, required=True, help="where the finished game goes")
     ap.add_argument("--work", type=Path, help="work folder (default: <out>/.build)")
@@ -30,7 +32,8 @@ def main(argv=None) -> int:
     c = steps.Choices(base=a.base.expanduser().resolve(), update=a.update.expanduser().resolve(),
                       apk=None if a.no_apk else a.apk.expanduser().resolve(), host=a.host,
                       out=a.out.expanduser().resolve(),
-                      work=(a.work or a.out / ".build").expanduser().resolve(), untested_ok=a.try_untested)
+                      work=(a.work or a.out / ".build").expanduser().resolve(), untested_ok=a.try_untested,
+                      voices=a.voices.expanduser().resolve() if a.voices else None)
     try:
         out = steps.build(c, lambda f, m: print(f"[{f * 100:5.1f}%] {m}", flush=True))
     except (steps.BuildError, Exception) as e:  # noqa: BLE001 - the player gets one clear line

@@ -19,6 +19,8 @@ TITLE_ID = "CUSA08389"
 SUPPORTED = {"content_id": "EP9000-CUSA08389_00-1705161243TYM1E2", "base": "01.00", "update": "01.05"}
 # Other That's You! releases; listed so a player gets "untested" instead of "not That's You!".
 KNOWN_TITLES = {"CUSA08389", "CUSA06348"}
+# Releases whose voices can be added to the game (see pipeline/voices.py).
+VOICE_TITLES = KNOWN_TITLES | {"CUSA02009"}
 APK_SHA256 = "6bf13282cd189e3a960e56fff0f8f5acd1e4460d831d0c21ee022c55889379d5"
 APK_SEARCH_URL = "https://www.google.com/search?q=site%3Awww.apkmirror.com+thats+you+1.6+apk+download"
 DONE = ".unpacked"
@@ -102,6 +104,18 @@ def check_game(path: Path, role: Literal["base", "update"]) -> GameInfo:
     version = str(sfo.get("APP_VER", ""))
     supported = cid == SUPPORTED["content_id"] and (version == SUPPORTED[role] or not version)
     return GameInfo(title, cid, version, k, supported)
+
+
+def check_voices(path: Path) -> str:
+    """Title ID of a game folder or package to take extra voices from."""
+    k = kind(path)
+    if k == "pkg":
+        title = pkgmod.read_header(Path(path))["content_id"][7:16]
+    else:
+        title = str(_sfo_of(path, k).get("TITLE_ID", ""))
+    if title not in VOICE_TITLES:
+        raise InputError(f"{Path(path).name} is {title or 'an unknown title'}, not That's You!")
+    return title
 
 
 def check_apk(path: Path) -> None:

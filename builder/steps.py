@@ -44,6 +44,7 @@ class Choices:
     out: Path
     work: Path
     untested_ok: bool = False  # the player accepted an untested release of the game
+    voices: Path | None = None  # another release to take missing voice languages from
 
 
 @dataclass
@@ -60,6 +61,7 @@ class Context:
     log: Callable[[str], None] = print
     base_dir: Path | None = None
     update_dir: Path | None = None
+    voices_dir: Path | None = None
     page_url: str | None = None
     extra: dict = field(default_factory=dict)
 
@@ -166,7 +168,8 @@ def _file_key(p: Path | None) -> str:
 
 def _inputs_key(ctx: Context) -> str:
     c = ctx.choices
-    return _digest(_file_key(c.base), _file_key(c.update), _file_key(c.apk))
+    extra = [_file_key(c.voices)] if c.voices else []
+    return _digest(_file_key(c.base), _file_key(c.update), _file_key(c.apk), *extra)
 
 
 # ---------------------------------------------------------------- steps
@@ -187,6 +190,13 @@ def step_inputs(ctx: Context, progress: Progress) -> None:
             dirs[role] = inputs.unpack_pkg(path, c.work / "input" / role, c.work / "input" / "scratch", log=ctx.log)
         else:
             dirs[role] = Path(path)
+    if c.voices:
+        inputs.check_voices(c.voices)
+        ctx.voices_dir = Path(c.voices)
+        if inputs.kind(c.voices) == "pkg":
+            progress(0.7, "unpacking the extra voices package")
+            ctx.voices_dir = inputs.unpack_pkg(c.voices, c.work / "input" / "voices", c.work / "input" / "scratch",
+                                               log=ctx.log)
     if c.apk:
         progress(0.9, "checking the app")
         inputs.check_apk(c.apk)
@@ -210,8 +220,11 @@ def step_unity(ctx: Context, progress: Progress) -> None:
 
 
 def step_merge(ctx: Context, progress: Progress) -> None:
-    from pipeline import merge
-    merge.merge(ctx.base_dir, ctx.update_dir, ctx.choices.work / "merged")
+    from pipeline import merge, voices
+    extra = voices.select(ctx.voices_dir, ctx.base_dir, ctx.update_dir) if ctx.voices_dir else None
+    if extra:
+        ctx.log("adding voices: " + ", ".join(extra))
+    merge.merge(ctx.base_dir, ctx.update_dir, ctx.choices.work / "merged", extra)
 
 
 def step_extract_game(ctx: Context, progress: Progress) -> None:

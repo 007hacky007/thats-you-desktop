@@ -106,14 +106,29 @@ func VerifyPublic(pageURL string) error {
 	return nil
 }
 
-// dohLookup asks Cloudflare's DNS-over-HTTPS service (by IP, so no local DNS is involved).
-func dohLookup(host string) (string, error) {
-	req, _ := http.NewRequest(http.MethodGet, "https://1.1.1.1/dns-query?type=A&name="+neturl.QueryEscape(host), nil)
+// dohServers are Cloudflare's DNS-over-HTTPS service: by IP first, so no local DNS is involved,
+// then by name for networks that take over 1.1.1.1 (some routers answer there themselves).
+var dohServers = []string{"https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query", "https://cloudflare-dns.com/dns-query"}
+
+// dohLookup asks the first DNS-over-HTTPS server that answers.
+func dohLookup(host string) (ip string, err error) {
+	for _, server := range dohServers {
+		var answered bool
+		if ip, answered, err = dohQuery(server, host); answered {
+			break
+		}
+	}
+	return ip, err
+}
+
+// dohQuery asks one server; answered is false when it could not be asked.
+func dohQuery(server, host string) (ip string, answered bool, err error) {
+	req, _ := http.NewRequest(http.MethodGet, server+"?type=A&name="+neturl.QueryEscape(host), nil)
 	req.Header.Set("Accept", "application/dns-json")
 	c := &http.Client{Timeout: 10 * time.Second}
 	r, err := c.Do(req)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer r.Body.Close()
 	var ans struct {
@@ -124,14 +139,14 @@ func dohLookup(host string) (string, error) {
 		}
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&ans); err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, a := range ans.Answer {
 		if a.Type == 1 && net.ParseIP(a.Data) != nil {
-			return a.Data, nil
+			return a.Data, true, nil
 		}
 	}
-	return "", fmt.Errorf("%s is not in DNS yet", host)
+	return "", true, fmt.Errorf("%s is not in DNS yet", host)
 }
 
 var urlRe = regexp.MustCompile(`https://[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com\b`)

@@ -50,6 +50,13 @@ class PrepareProjectTests(unittest.TestCase):
         self.assertEqual((self.project / "Assets/A.cs").read_text(), "class A { int x; }\n")
         self.assertEqual((self.project / "Library/cache").read_text(), "big")
 
+    def test_marker_beside_the_exported_project_is_seen(self):
+        marker = self.pristine.parent / ".export-complete"
+        marker.write_text("export-v1")
+        build_all.prepare_project(self.pristine, self.project, self.pdir)
+        marker.write_text("export-v2")
+        self.assertTrue(build_all.prepare_project(self.pristine, self.project, self.pdir))
+
     def test_changed_pristine_rebuilds(self):
         (self.pristine / ".export-complete").write_text("export-v1")
         build_all.prepare_project(self.pristine, self.project, self.pdir)

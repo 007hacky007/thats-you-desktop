@@ -76,7 +76,10 @@ def prepare_project(pristine: Path, project: Path, edits=None, port_dir: Path | 
 
 
 def _rebuild_if_needed(pristine: Path, project: Path, edits) -> bool:
+    # AssetRipper writes its marker next to the exported project
     pristine_marker = pristine / ".export-complete"
+    if not pristine_marker.is_file():
+        pristine_marker = pristine.parent / ".export-complete"
     digest = edits.digest() + ":" + (pristine_marker.read_text() if pristine_marker.is_file() else "")
     state = project / PROJECT_MARKER
     if state.is_file() and json.loads(state.read_text()).get("edits") == digest:
