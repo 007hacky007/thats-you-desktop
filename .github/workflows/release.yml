@@ -47,7 +47,7 @@ jobs:
             python -m unittest tests.test_inputs tests.test_pkg tests.test_builder_steps tests.test_builder_gui \
               tests.test_package tests.test_cf_account tests.test_unity_install tests.test_merge tests.test_tools \
               tests.test_config tests.test_net_config tests.test_portable tests.test_audio_graph tests.test_game_edits \
-              tests.test_release_workflow
+              tests.test_release_workflow tests.test_build_player
           fi
       - name: Network library
         shell: bash

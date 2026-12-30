@@ -8,6 +8,7 @@ CLI: python3 -m pipeline.build_player [--project DIR] [--log FILE]
 from __future__ import annotations
 
 import argparse
+import ntpath
 import re
 import subprocess
 import sys
@@ -39,10 +40,39 @@ def build_argv(editor: Path, project: Path, log: Path, target: str = "mac") -> l
             "-executeMethod", method, "-buildTarget", build_target, "-logFile", str(log)]
 
 
-def lock_holders(project: Path, run=subprocess.run) -> list[int]:
-    """PIDs of processes that have the Unity project open: whoever holds Temp/UnityLockfile, plus any
-    Unity editor process started with -projectPath <project>. Empty when the project is free."""
+# One "pid command line" per running Unity editor, in UTF-8 so any folder name survives.
+WIN_EDITORS = ("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
+               "Get-CimInstance Win32_Process -Filter \"Name='Unity.exe'\" | "
+               "ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }")
+
+
+def _win_lock_holders(project: Path, run) -> list[int]:
+    try:
+        r = run(["powershell", "-NoProfile", "-NonInteractive", "-Command", WIN_EDITORS], capture_output=True,
+                text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        return []  # only an early warning: Unity itself refuses to open a project twice
+
+    def norm(p) -> str:
+        return ntpath.normcase(ntpath.normpath(str(p)))
+
+    want = {norm(project), norm(project.resolve())}
+    pids = set()
+    for line in (r.stdout or "").splitlines():
+        pid, _, cmd = line.strip().partition(" ")
+        m = re.search(r'-projectpath\s+(?:"([^"]+)"|(.+?)(?:\s+-\w|$))', cmd, re.I)
+        if pid.isdigit() and m and norm(m.group(1) or m.group(2)) in want:
+            pids.add(int(pid))
+    return sorted(pids)
+
+
+def lock_holders(project: Path, run=subprocess.run, plat: str | None = None) -> list[int]:
+    """PIDs of processes that have the Unity project open: any Unity editor process started with
+    -projectPath <project>, plus (not on Windows) whoever holds Temp/UnityLockfile. Empty when the
+    project is free."""
     project = Path(project)
+    if (plat or sys.platform) == "win32":
+        return _win_lock_holders(project, run)
     pids: set[int] = set()
     lockfile = project / "Temp" / "UnityLockfile"
     if lockfile.exists():

@@ -72,30 +72,68 @@ class LockTests(unittest.TestCase):
 
     def test_no_lockfile_no_process_means_free(self):
         run, calls = self.fake_run(ps_out="  12 /usr/bin/other -projectPath /elsewhere\n")
-        self.assertEqual(build_player.lock_holders(self.project, run=run), [])
+        self.assertEqual(build_player.lock_holders(self.project, run=run, plat="darwin"), [])
         self.assertFalse(any(c[0] == "lsof" for c in calls))
 
     def test_lockfile_held_reports_pid(self):
         (self.project / "Temp/UnityLockfile").write_text("")
         run, _ = self.fake_run(lsof_out="4242\n")
-        self.assertEqual(build_player.lock_holders(self.project, run=run), [4242])
+        self.assertEqual(build_player.lock_holders(self.project, run=run, plat="darwin"), [4242])
 
     def test_stale_lockfile_is_free(self):
         (self.project / "Temp/UnityLockfile").write_text("")
         run, _ = self.fake_run(lsof_out="")
-        self.assertEqual(build_player.lock_holders(self.project, run=run), [])
+        self.assertEqual(build_player.lock_holders(self.project, run=run, plat="darwin"), [])
 
     def test_unity_process_with_project_path_counts(self):
         ps = (f"  77 /Applications/Unity/Hub/Editor/x/Unity.app/Contents/MacOS/Unity -projectpath {self.project} -x\n"
               f"  78 /bin/zsh -c echo {self.project}\n")
         run, _ = self.fake_run(ps_out=ps)
-        self.assertEqual(build_player.lock_holders(self.project, run=run), [77])
+        self.assertEqual(build_player.lock_holders(self.project, run=run, plat="darwin"), [77])
+
+    def test_real_check_works_on_this_system(self):
+        self.assertEqual(build_player.lock_holders(self.project), [])
 
     def test_build_argv(self):
-        argv = build_player.build_argv(Path("/U/Unity"), Path("/w/project"), Path("/w/reports/build-mac.log"))
-        self.assertEqual(argv, ["/U/Unity", "-batchmode", "-quit", "-projectPath", "/w/project",
+        editor, project, log = Path("/U/Unity"), Path("/w/project"), Path("/w/reports/build-mac.log")
+        argv = build_player.build_argv(editor, project, log)
+        self.assertEqual(argv, [str(editor), "-batchmode", "-quit", "-projectPath", str(project),
                                 "-executeMethod", "PortBuild.BuildMac", "-buildTarget", "OSXUniversal",
-                                "-logFile", "/w/reports/build-mac.log"])
+                                "-logFile", str(log)])
+
+
+class WindowsLockTests(unittest.TestCase):
+    """Windows has neither ps nor lsof."""
+
+    def holders(self, out="", project="D:/My Games/.build/project", error=None):
+        self.calls = []
+
+        def run(argv, **kw):
+            self.calls.append(argv)
+            if error:
+                raise error
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+        return build_player.lock_holders(Path(project), run=run, plat="win32")
+
+    def test_only_uses_programs_windows_has(self):
+        self.assertEqual(self.holders(), [])
+        self.assertEqual({c[0] for c in self.calls}, {"powershell"})
+
+    def test_unity_with_the_project_open_is_reported(self):
+        exe = '"C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.10f1\\Editor\\Unity.exe"'
+        out = (f'77 {exe} -projectPath "D:\\My Games\\.build\\project" -useHub -hubIPC\r\n'
+               f'78 {exe} -projectPath "D:\\Other" -useHub\r\n'
+               f'79 {exe} -batchmode -projectpath "d:/my games/.build/project/"\r\n'
+               f'80 \r\n')
+        self.assertEqual(self.holders(out), [77, 79])
+
+    def test_path_without_quotes(self):
+        out = "77 C:\\Unity\\Unity.exe -projectPath D:\\Games\\project -quit\r\n"
+        self.assertEqual(self.holders(out, "D:/Games/project"), [77])
+        self.assertEqual(self.holders(out, "D:/Games/project2"), [])
+
+    def test_check_that_cannot_run_does_not_stop_the_build(self):
+        self.assertEqual(self.holders(error=FileNotFoundError(2, "not found")), [])
 
 
 class InstallAudioTests(unittest.TestCase):
