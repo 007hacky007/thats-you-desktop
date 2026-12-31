@@ -83,6 +83,9 @@ namespace PortNet
         public static extern int iwyk_join_url(byte[] baseUrl, [Out] byte[] outBuf, int cap);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int iwyk_art(byte[] packPath);
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         public static extern int iwyk_qr(byte[] text, [Out] byte[] modules, int cap, out int side);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

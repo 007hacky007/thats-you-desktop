@@ -115,7 +115,7 @@ namespace PortNet
                     return "network not started";
                 if (m_joinUrl == null)
                 {
-                    if (m_config.PhonePageUrl == null && m_config.PageHost == NetConfig.PageHostTunnel)
+                    if (m_config.PhonePageUrl == null && m_config.PageHost != NetConfig.PageHostUrl)
                         return PageStatus == null ? "starting the phone page..." : "phone page: " + PageStatus;
                     if (m_config.PhonePageUrl == null)
                         return "phone page address not set: add " + NetConfig.KeyPageUrl + " to " + (m_config.GameConfigPath ?? NetConfig.FileName);

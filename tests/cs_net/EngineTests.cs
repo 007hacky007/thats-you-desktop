@@ -687,6 +687,17 @@ namespace PortNet.Tests
         }
 
         [PaTest]
+        public static void PublicPageShowsTheCodeAtOnce()
+        {
+            var r = new Rig(false);
+            r.E.Start(new NetConfig { PageHost = NetConfig.PageHostPublic }, "/c.pem");
+            PaAssert.Equal("starting the phone page...", r.E.Problem);
+            r.E.SetPageUrl(NetConfig.PublicPageUrl);
+            PaAssert.Null(r.E.Problem);
+            PaAssert.True(r.E.JoinUrl.StartsWith(NetConfig.PublicPageUrl + "#", StringComparison.Ordinal), r.E.JoinUrl);
+        }
+
+        [PaTest]
         public static void ProblemTexts()
         {
             var r = new Rig(false);

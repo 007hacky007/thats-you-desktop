@@ -191,14 +191,14 @@ class Window(QWidget):
         t = self.t
         lay.addWidget(self._label(t["host.heading"], True))
         lay.addWidget(self._label(t["host.note"]))
-        self.use_tunnel = QRadioButton(t["host.tunnel"])
+        self.use_public = QRadioButton(t["host.public"])
         self.use_account = QRadioButton(t["host.account"])
         group = QButtonGroup(self)
-        group.addButton(self.use_tunnel)
+        group.addButton(self.use_public)
         group.addButton(self.use_account)
-        self.use_tunnel.setChecked(True)
-        lay.addWidget(self.use_tunnel)
-        lay.addWidget(self._label("    " + t["host.tunnel.note"]))
+        self.use_public.setChecked(True)
+        lay.addWidget(self.use_public)
+        lay.addWidget(self._label("    " + t["host.public.note"]))
         lay.addWidget(self.use_account)
         lay.addWidget(self._label("    " + t["host.account.note"]))
 
@@ -364,7 +364,7 @@ class Window(QWidget):
         out = Path(self.out_edit.text()).expanduser()
         return steps.Choices(base=self.game_paths["base"], update=self.game_paths["update"],
                              apk=None if (self.no_apk.isChecked() and not self.apk_ok) else self.apk,
-                             host="account" if self.use_account.isChecked() else "tunnel",
+                             host="account" if self.use_account.isChecked() else "public",
                              out=out, work=out / ".build", untested_ok=self.try_untested.isChecked(),
                              voices=self.voices)
 

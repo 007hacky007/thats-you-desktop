@@ -1,5 +1,5 @@
 """Builder without a window: python3 -m builder --base X --update Y [--apk Z | --no-apk]
-[--voices PKG] [--host tunnel|account] --out DIR [--work DIR] [--try-untested]. With no arguments it opens the window."""
+[--voices PKG] [--host public|account|tunnel] --out DIR [--work DIR] [--try-untested]. With no arguments it opens the window."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,9 @@ def main(argv=None) -> int:
     g.add_argument("--no-apk", action="store_true", help="build without the app (plain English-only phone page, not tested)")
     ap.add_argument("--voices", type=Path, help="optional: another release (folder or .pkg) to take "
                                                 "the voice languages your game lacks from")
-    ap.add_argument("--host", choices=("tunnel", "account"), default="tunnel")
+    ap.add_argument("--host", choices=("public", "account", "tunnel"), default="public",
+                    help="where phones open their page: the ready-made one, your Cloudflare account, or a "
+                         "Cloudflare tunnel the game opens")
     ap.add_argument("--out", type=Path, required=True, help="where the finished game goes")
     ap.add_argument("--work", type=Path, help="work folder (default: <out>/.build)")
     ap.add_argument("--try-untested", action="store_true", help="build an untested release of the game")
@@ -61,6 +63,9 @@ def self_test() -> int:
     missing = [str(p) for p in want if not Path(p).exists()]
     n = len(game_edits.all_recipes())
     print(f"self-test: {n} game edit recipes, {len(want) - len(missing)}/{len(want)} bundled paths present")
+    from PIL import features
+    if not features.check("webp"):  # packs the phone art
+        missing.append("WebP support in Pillow")
     for m in missing:
         print("missing:", m)
     return 1 if missing or n == 0 else 0

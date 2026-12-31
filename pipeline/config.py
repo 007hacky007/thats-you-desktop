@@ -24,7 +24,7 @@ class Config:
     work_dir: Path
     unity_editor: Path | None
     phone_page_url: str | None
-    page_host: str = "url"  # "tunnel": the game hosts the page itself (default without phone_page_url)
+    page_host: str = "url"  # "public": the ready-made page (default without phone_page_url); "tunnel": the game hosts it
 
 
 def _required_dir(data: dict, key: str) -> Path:
@@ -64,9 +64,9 @@ def load(path: Path | None = None) -> Config:
     work = Path(data["work_dir"]).expanduser() if data.get("work_dir") else REPO_ROOT / "work"
     unity = Path(data["unity_editor"]).expanduser() if data.get("unity_editor") else None
     url = data.get("phone_page_url") or None
-    host = data.get("page_host") or ("url" if url else "tunnel")
-    if host not in ("url", "tunnel"):
-        raise ConfigError("page_host", f"must be \"url\" or \"tunnel\", got {host!r}")
+    host = data.get("page_host") or ("url" if url else "public")
+    if host not in ("public", "url", "tunnel"):
+        raise ConfigError("page_host", f"must be \"public\", \"url\" or \"tunnel\", got {host!r}")
     return Config(base, patch, apk, work, unity, url, host)
 
 

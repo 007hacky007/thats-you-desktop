@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -226,6 +227,43 @@ class PageHostInstallTest(unittest.TestCase):
             self.assertFalse((out / "PhonePage" / "stale.txt").exists())
             self.assertEqual((out / "cloudflared").read_text(), "bin")
             self.assertTrue(os.access(out / "cloudflared", os.X_OK))
+
+
+class WriteNetConfigTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.work = Path(self._tmp.name) / "work"
+        self.out = self.work / "builds" / "mac"
+        self.out.mkdir(parents=True)
+
+    def write(self, **kw):
+        from pipeline import build_player
+        c = mock.Mock(work_dir=self.work, page_host="public", phone_page_url=None)
+        c.configure_mock(**kw)
+        with mock.patch.object(build_player, "cloudflared_binary", side_effect=AssertionError("not needed")):
+            build_player.write_net_config(c, self.out, log=lambda m: None)
+        return json.loads((self.out / "iwyk-net.json").read_text())
+
+    def test_public_mode_puts_only_the_art_pack_next_to_the_game(self):
+        (self.work / "PhoneArt.pack").write_bytes(b"pack")
+        self.assertEqual(self.write()["page_host"], "public")
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["PhoneArt.pack", "iwyk-net.json"])
+        self.assertEqual((self.out / "PhoneArt.pack").read_bytes(), b"pack")
+
+    def test_public_mode_without_the_app(self):
+        self.assertEqual(self.write()["page_host"], "public")
+        self.assertEqual([p.name for p in self.out.iterdir()], ["iwyk-net.json"])
+
+    def test_files_of_another_mode_are_removed(self):
+        (self.out / "PhonePage").mkdir()
+        (self.out / "PhonePage" / "index.html").write_text("old")
+        for name in ("cloudflared", "cloudflared.exe", "PhoneArt.pack"):
+            (self.out / name).write_text("old")
+        (self.out / "ThatsYou.app").mkdir()
+        self.write(page_host="url", phone_page_url="https://example.invalid/x/")
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["ThatsYou.app", "iwyk-net.json"])
 
 
 class PrebuiltNativeTest(unittest.TestCase):

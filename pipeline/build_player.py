@@ -15,6 +15,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from pipeline import art_pack
+
 COMPILER = re.compile(r"^.+?\.cs\(\d+,\d+\): error CS\d+: .*$")
 SHADER = re.compile(r"^Shader error in '.*$|^Shader compiler: .*error.*$", re.I)
 MISSING_SCRIPT = re.compile(r"^The referenced script .*is missing!$")
@@ -172,6 +174,21 @@ def install_native(work_dir: Path, project: Path, log=print) -> None:
     build_native.install(out, project)
 
 
+PAGE_FILES = (art_pack.FILE_NAME, "PhonePage", "cloudflared", "cloudflared.exe")
+
+
+def remove_page_files(out_dir: Path) -> None:
+    """Remove what another page host mode or an earlier build put next to the game."""
+    import shutil
+
+    for name in PAGE_FILES:
+        p = Path(out_dir) / name
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink(missing_ok=True)
+
+
 def install_page_host(out_dir: Path, web_dist: Path, cloudflared: Path, log=print) -> None:
     """Tunnel mode: the phone page (PhonePage/) and cloudflared next to the game."""
     import shutil
@@ -200,10 +217,23 @@ def cloudflared_binary(work_dir: Path) -> Path:
 
 
 def write_net_config(c, out_dir: Path, log=print) -> None:
-    """iwyk-net.json next to the app: the page address, or tunnel mode with the page beside it."""
+    """iwyk-net.json next to the app, with what its page host mode needs: the art pack for the public
+    page, or the page itself and cloudflared for the tunnel."""
+    import shutil
     from pipeline import net_config, web_common
 
-    if getattr(c, "page_host", "url") == "tunnel":
+    remove_page_files(out_dir)
+    host = getattr(c, "page_host", "url")
+    if host == "public":
+        net_config.write(out_dir, None, page_host="public")
+        pack = Path(c.work_dir) / art_pack.FILE_NAME
+        if pack.is_file():
+            shutil.copyfile(pack, Path(out_dir) / pack.name)
+        else:
+            log(f"no {pack}: phones will use the plain look (run python3 -m pipeline.build_web)")
+        log(f"wrote {out_dir / net_config.FILE_NAME} (public phone page)")
+        return
+    if host == "tunnel":
         net_config.write(out_dir, None, page_host="tunnel")
         install_page_host(out_dir, web_common.web_dist({"work_dir": str(c.work_dir)}), cloudflared_binary(c.work_dir), log)
         log(f"wrote {out_dir / net_config.FILE_NAME} (tunnel mode)")

@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -40,6 +41,17 @@ class WriteTests(unittest.TestCase):
             net_config.write(self.root / "t", None, page_host="url", repo=self.repo)
         with self.assertRaises(ValueError):
             net_config.write(self.root / "t", URL, page_host="magic", repo=self.repo)
+
+    def test_public_mode_uses_the_ready_made_page(self):
+        d = json.loads(net_config.render(None, page_host="public"))
+        self.assertEqual((d["page_host"], d["phone_page_url"]), ("public", None))
+
+    def test_public_page_address_never_changes(self):
+        """Finished games store it: a change here must also keep the old address online."""
+        want = "https://007hacky007.github.io/thats-you-desktop/p1/"
+        self.assertEqual(net_config.PUBLIC_PAGE_URL, want)
+        cs = (net_config.REPO_ROOT / "unity/Port/Net/Core/NetConfig.cs").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'const string PublicPageUrl = "([^"]*)"', cs), [want])
 
     def test_defaults(self):
         p = net_config.write(self.root / "b", "http://127.0.0.1:8080/", repo=self.repo)

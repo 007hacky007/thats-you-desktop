@@ -213,6 +213,12 @@ namespace PortNet.Tests
             c = NetConfig.Load(null, null, Env("IWYK_PAGE_HOST", "tunnel"), w);
             PaAssert.Equal(NetConfig.PageHostTunnel, c.PageHost);
             PaAssert.Equal(0, w.Count, string.Join("; ", w));
+            PaAssert.Null(c.FixedPageUrl);
+            c = NetConfig.Load("{\"page_host\": \"public\", \"phone_page_url\": null}", null, Env(), w);
+            PaAssert.Equal(NetConfig.PageHostPublic, c.PageHost);
+            PaAssert.Equal(NetConfig.PublicPageUrl, c.FixedPageUrl);
+            PaAssert.Equal(NetConfig.PublicPageUrl, NetConfig.NormalizeUrl(NetConfig.PublicPageUrl));
+            PaAssert.Equal(0, w.Count, string.Join("; ", w));
             c = NetConfig.Load("{\"page_host\": \"magic\"}", null, Env(), w);
             PaAssert.Equal(NetConfig.PageHostUrl, c.PageHost);
             PaAssert.Equal(1, w.Count);

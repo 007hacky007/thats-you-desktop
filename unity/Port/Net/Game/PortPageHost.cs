@@ -1,3 +1,8 @@
+// Where phones get their page from, applied after every engine start.
+//
+// Public mode (page_host "public"): the ready-made page at a fixed address. It has no game art, so
+// the network library sends it the pack that sits next to the game (PhoneArt.pack).
+//
 // Tunnel mode (page_host "tunnel" in iwyk-net.json): the game serves the phone page that sits
 // next to it (PhonePage/) and publishes it through the bundled cloudflared as a quick tunnel.
 // The address is applied to the engine once it works from outside; it is never saved, because
@@ -13,6 +18,7 @@ namespace PortNet
     public static class PortPageHost
     {
         public const string PageFolder = "PhonePage";
+        public const string ArtPackFile = "PhoneArt.pack";
 
         static bool s_started;
         static bool s_failedToStart;
@@ -27,9 +33,16 @@ namespace PortNet
             return Path.Combine(gameDir ?? ".", win ? "cloudflared.exe" : "cloudflared");
         }
 
-        // Starts the page host once when the config asks for a tunnel; never throws.
+        // Applies the public page, or starts the tunnel once; never throws.
         public static void Ensure(NetEngine engine, NetConfig config)
         {
+            if (engine != null && config?.FixedPageUrl != null)
+            {
+                if (engine.Running)
+                    LoadArt();
+                engine.SetPageUrl(config.FixedPageUrl); // after the art: the QR code carries its version
+                return;
+            }
             if (s_started || s_failedToStart || engine == null || config == null || config.PageHost != NetConfig.PageHostTunnel)
                 return;
             string dir = Path.Combine(PortNetHost.GameDir ?? ".", PageFolder);
@@ -60,6 +73,27 @@ namespace PortNet
                 s_failedToStart = true;
                 engine.PageStatus = "cannot start";
                 PortNetHost.Log.Error("page host start failed: " + e.Message);
+            }
+        }
+
+        // Without the pack phones play with the plain look.
+        static void LoadArt()
+        {
+            string pack = Path.Combine(PortNetHost.GameDir ?? ".", ArtPackFile);
+            try
+            {
+                if (!File.Exists(pack))
+                {
+                    PortNetHost.Log.Info("no " + ArtPackFile + ": phones use the plain look");
+                    return;
+                }
+                int rc = IwykNative.iwyk_art(IwykNative.Utf8z(pack));
+                if (rc != IwykNative.IWYK_OK)
+                    PortNetHost.Log.Warn(ArtPackFile + " cannot be used (" + rc + "): phones use the plain look");
+            }
+            catch (Exception e)
+            {
+                PortNetHost.Log.Warn("loading " + ArtPackFile + " failed: " + e.Message);
             }
         }
 

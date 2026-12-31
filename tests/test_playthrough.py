@@ -1,12 +1,20 @@
 import random
 import unittest
 
-from pipeline.playthrough import decide
+from pipeline.playthrough import decide, page_env
 
 
 def d(visible, screen="x", phone=0, mem=None, **kw):
     return decide({"screen": screen, "variant": "", "visible": visible, **kw}, phone, {} if mem is None else mem,
                   random.Random(1))
+
+
+class PageEnvTest(unittest.TestCase):
+    def test_test_page_replaces_the_one_of_the_game(self):
+        # a public or tunnel build would otherwise show its own address
+        self.assertEqual(page_env("http://127.0.0.1:1/", own_page=False),
+                         {"IWYK_PAGE_URL": "http://127.0.0.1:1/", "IWYK_PAGE_HOST": "url"})
+        self.assertEqual(page_env("http://127.0.0.1:1/", own_page=True), {})
 
 
 class DecideTest(unittest.TestCase):

@@ -61,12 +61,15 @@ def check_out_dir(out_dir: Path, repo: Path = REPO_ROOT) -> Path:
     return out
 
 
-PAGE_HOSTS = ("url", "tunnel")
+PAGE_HOSTS = ("public", "url", "tunnel")
+# The ready-made page on GitHub Pages. Finished games keep this address, so it must stay online
+# (docs/DEVELOPERS.md, Phone page modes). NetConfig.cs has the same one.
+PUBLIC_PAGE_URL = "https://007hacky007.github.io/thats-you-desktop/p1/"
 
 
 def render(page_url: str | None, udp_port: int = DEFAULT_UDP_PORT, lan_ip: str = "", page_host: str = "url") -> str:
-    """page_host "url": phones open page_url. "tunnel": the game serves PhonePage/ itself through a
-    quick tunnel; page_url may then be None."""
+    """page_host "url": phones open page_url. "public": they open PUBLIC_PAGE_URL. "tunnel": the game
+    serves PhonePage/ itself through a quick tunnel. page_url may be None for these two."""
     if page_host not in PAGE_HOSTS:
         raise ValueError(f"page_host must be one of {PAGE_HOSTS}, got {page_host!r}")
     if page_host == "url" or page_url:

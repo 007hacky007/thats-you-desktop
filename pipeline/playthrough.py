@@ -157,6 +157,11 @@ def tv_scenes(player_log: Path) -> list[str]:
     return out
 
 
+def page_env(base: str, own_page: bool) -> dict:
+    """Environment that makes the game show `base` instead of the address it was built with."""
+    return {} if own_page else {"IWYK_PAGE_URL": base, "IWYK_PAGE_HOST": "url"}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m pipeline.playthrough")
     ap.add_argument("--phones", type=int, default=3)
@@ -167,7 +172,7 @@ def main(argv=None) -> int:
     ap.add_argument("--headful", action="store_true")
     ap.add_argument("--app", type=Path, help="game to run (default work/builds/mac/ThatsYou.app)")
     ap.add_argument("--tunnel", action="store_true",
-                    help="use the page address the game itself publishes (tunnel mode build)")
+                    help="use the page address the game itself shows (public or tunnel mode build)")
     ap.add_argument("--page-url", default="", metavar="URL",
                     help="phones open this page address (for example a tunnel) instead of the local test server")
     ap.add_argument("--seed", type=int, default=1)
@@ -190,8 +195,7 @@ def main(argv=None) -> int:
     if a.page_url:
         base = a.page_url
     join_file = run_dir / "join-url.txt"
-    if not a.tunnel:
-        os.environ["IWYK_PAGE_URL"] = base  # the player inherits it; local test only
+    os.environ.update(page_env(base, a.tunnel))  # the player inherits it; local test only
     exe = run_player.find_executable(a.app or c.work_dir / "builds" / "mac" / "ThatsYou.app")
     seconds = a.minutes * 60 + 60
     result: dict = {}

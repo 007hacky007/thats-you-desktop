@@ -40,7 +40,7 @@ class Choices:
     base: Path
     update: Path
     apk: Path | None  # None: the player opted in to building without the app
-    host: str  # "tunnel" or "account"
+    host: str  # "public", "account" or "tunnel"
     out: Path
     work: Path
     untested_ok: bool = False  # the player accepted an untested release of the game
@@ -68,8 +68,10 @@ class Context:
 
 def write_config(c: Choices, base: Path | None = None, update: Path | None = None, page_url: str | None = None) -> Path:
     """The pipeline's config for this build (instead of the repository's config/local.json)."""
+    # the account's address is only known after the hosting step, which writes this file again
+    host = "url" if page_url else "public" if c.host == "account" else c.host
     data = {"base_dump": str(base or c.base), "patch_dump": str(update or c.update), "work_dir": str(c.work),
-            "page_host": "url" if page_url else "tunnel", "phone_page_url": page_url}
+            "page_host": host, "phone_page_url": page_url}
     if c.apk:
         data["apk"] = str(c.apk)
     from pipeline import unity
@@ -94,8 +96,10 @@ def check_disk(path: Path, need_gb: int = NEED_GB) -> None:
 
 def finish(build: Path, out: Path) -> Path:
     """Move the finished game (and its files) into the output folder."""
+    from pipeline import build_player
     build, out = Path(build), Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    build_player.remove_page_files(out)
     for item in sorted(build.iterdir()):
         target = out / item.name
         if target.exists():

@@ -19,6 +19,11 @@ namespace PortNet
         public const string KeyPageHost = "page_host";
         public const string PageHostUrl = "url";        // phone_page_url points at a hosted page
         public const string PageHostTunnel = "tunnel";  // the game serves the page through a quick tunnel
+        public const string PageHostPublic = "public";  // the ready-made page, which gets the art from the game
+
+        // Finished games keep this address, so it must stay online (docs/DEVELOPERS.md, Phone page
+        // modes). pipeline/net_config.py has the same one.
+        public const string PublicPageUrl = "https://007hacky007.github.io/thats-you-desktop/p1/";
 
         public const string EnvPageUrl = "IWYK_PAGE_URL";
         public const string EnvUdpPort = "IWYK_UDP_PORT";
@@ -37,6 +42,9 @@ namespace PortNet
         // Where the files live (informational: used in problem texts).
         public string GameConfigPath;
         public string UserConfigPath;
+
+        // The page address that comes with the page host mode; null when it is configured or found out later.
+        public string FixedPageUrl => PageHost == PageHostPublic ? PublicPageUrl : null;
 
         public NetConfig Clone()
         {
@@ -134,10 +142,10 @@ namespace PortNet
 
         void SetPageHost(string host, string what, ICollection<string> warnings)
         {
-            if (host == PageHostUrl || host == PageHostTunnel)
+            if (host == PageHostUrl || host == PageHostTunnel || host == PageHostPublic)
                 PageHost = host;
             else
-                warnings?.Add(what + ": must be \"url\" or \"tunnel\", ignored");
+                warnings?.Add(what + ": must be \"public\", \"url\" or \"tunnel\", ignored");
         }
 
         void SetUrl(string url, string what, ICollection<string> warnings)

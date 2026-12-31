@@ -44,6 +44,18 @@ class ConfigTests(unittest.TestCase):
         self.assertIsNone(c.unity_editor)
         self.assertIsNone(c.phone_page_url)
 
+    def test_page_host_default(self):
+        data = make_inputs(self.root)
+        self.assertEqual(config.load(self.write(data)).page_host, "public")
+        data["phone_page_url"] = "https://example.invalid/iwyk/"
+        self.assertEqual(config.load(self.write(data)).page_host, "url")
+        for host in ("public", "tunnel"):
+            data["page_host"] = host
+            self.assertEqual(config.load(self.write(data)).page_host, host)
+        data["page_host"] = "magic"
+        with self.assertRaisesRegex(config.ConfigError, "page_host"):
+            config.load(self.write(data))
+
     def test_no_apk_is_the_opt_in_fallback(self):
         data = make_inputs(self.root)
         del data["apk"]

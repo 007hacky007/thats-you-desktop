@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from builder import state, steps
 
 
 def choices(root: Path, **kw) -> steps.Choices:
-    d = dict(base=root / "base", update=root / "upd", apk=root / "a.apk", host="tunnel",
+    d = dict(base=root / "base", update=root / "upd", apk=root / "a.apk", host="public",
              out=root / "out", work=root / "work")
     d.update(kw)
     return steps.Choices(**d)
@@ -33,9 +34,31 @@ class PlanTest(unittest.TestCase):
             self.assertEqual((data["page_host"], data["phone_page_url"]), ("url", "https://x.example.workers.dev/"))
             c = choices(Path(d))
             data = json.loads(steps.write_config(c).read_text())
-            self.assertEqual(data["page_host"], "tunnel")
+            self.assertEqual((data["page_host"], data["phone_page_url"]), ("public", None))
+            data = json.loads(steps.write_config(choices(Path(d), host="tunnel")).read_text())
+            self.assertEqual((data["page_host"], data["phone_page_url"]), ("tunnel", None))
+            # the address of the account page is not known before the hosting step
+            data = json.loads(steps.write_config(choices(Path(d), host="account")).read_text())
+            self.assertEqual((data["page_host"], data["phone_page_url"]), ("public", None))
             self.assertEqual(data["apk"], str(Path(d) / "a.apk"))
         self.assertEqual(os.environ.get("IWYK_CONFIG"), before, "writing the config must not change the environment")
+
+
+class CommandLineTest(unittest.TestCase):
+    def host(self, *args):
+        from builder import __main__ as cli
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(steps, "build", return_value=Path(d)) as build, \
+                mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            argv = ["--base", d, "--update", d, "--no-apk", "--out", d, *args]
+            self.assertEqual(cli.main(argv), 0)
+        return build.call_args.args[0].host
+
+    def test_page_host_choices(self):
+        self.assertEqual(self.host(), "public")
+        for h in ("public", "account", "tunnel"):
+            self.assertEqual(self.host("--host", h), h)
+        with self.assertRaises(SystemExit):
+            self.host("--host", "magic")
 
 
 class RunTest(unittest.TestCase):
@@ -100,6 +123,18 @@ class FinishTest(unittest.TestCase):
             self.assertTrue((out / "ThatsYou.app" / "Contents").is_dir())
             self.assertTrue((out / "iwyk-net.json").is_file())
             self.assertFalse(build.exists())
+
+    def test_finish_removes_page_files_an_earlier_build_left(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            build, out = d / "build", d / "out"
+            build.mkdir()
+            (build / "PhoneArt.pack").write_text("new")
+            (out / "PhonePage").mkdir(parents=True)
+            (out / "cloudflared").write_text("old")
+            (out / "my notes.txt").write_text("keep")
+            steps.finish(build, out)
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["PhoneArt.pack", "my notes.txt"])
 
 
 class ProjectDigestTest(unittest.TestCase):
