@@ -16,9 +16,9 @@ from typing import Callable
 
 from PySide6.QtCore import QLocale, QObject, Qt, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
-                               QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
-                               QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
+                               QLineEdit, QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from builder import texts
 
@@ -191,14 +191,7 @@ class Window(QWidget):
         t = self.t
         lay.addWidget(self._label(t["host.heading"], True))
         lay.addWidget(self._label(t["host.note"]))
-        self.use_public = QRadioButton(t["host.public"])
-        self.use_account = QRadioButton(t["host.account"])
-        group = QButtonGroup(self)
-        group.addButton(self.use_public)
-        group.addButton(self.use_account)
-        self.use_public.setChecked(True)
-        lay.addWidget(self.use_public)
-        lay.addWidget(self._label("    " + t["host.public.note"]))
+        self.use_account = QCheckBox(t["host.account"])  # off: the ready-made page
         lay.addWidget(self.use_account)
         lay.addWidget(self._label("    " + t["host.account.note"]))
 

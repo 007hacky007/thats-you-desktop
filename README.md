@@ -82,13 +82,12 @@ You build the game yourself from your own copy, with a small builder app. You ch
 4. **Download the builder** from the [latest release](../../releases/latest): `ThatsYou-Builder-macOS.dmg` for a Mac, `ThatsYou-Builder-Windows.exe` for a PC.
    - Mac: open the DMG, drag the builder to Applications, then right-click it and choose **Open** the first time (it is not notarized).
    - Windows: if SmartScreen warns you, choose **More info** and then **Run anyway**.
-5. **Run it.** Choose your game, its update and the APK (and, if your copy lacks your language, another release of the game under **Extra voices**), pick how the phone page gets online, and press **Build the game**. You can close the builder at any time; it continues where it stopped.
+5. **Run it.** Choose your game, its update and the APK (and, if your copy lacks your language, another release of the game under **Extra voices**), and press **Build the game**. You can close the builder at any time; it continues where it stopped.
 6. **Play.** Open the game from the folder you chose.
 
-**The phone page** is the web page the phones play on. The builder offers two ways to put it online:
+**The phone page** is the web page the phones play on. There is nothing to set up: phones open a page of this project that has nothing of the game in it, and your computer sends them the original pictures and texts over your Wi-Fi. The first time that takes a few seconds; the phone then keeps them.
 
-- **The ready-made page** (the default): nothing to set up. Phones open a page of this project that has nothing of the game in it, and your computer sends them the original pictures and texts over your Wi-Fi. The first time that takes a few seconds; the phone then keeps them.
-- **Your own Cloudflare account**: the page gets a fixed address on your free account. You only sign in once in your browser; the builder does everything else.
+If you would rather have the page on your own free Cloudflare account, tick that option in the builder. It is off by default. You sign in once in your browser; the builder does everything else.
 
 Building from the command line, without the app, is described in [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
 

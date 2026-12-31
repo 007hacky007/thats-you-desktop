@@ -93,8 +93,9 @@ class WindowTest(unittest.TestCase):
     def test_hosting_choice_and_unity_gate(self):
         w, _, _ = self.make(unity_status=lambda: "unlicensed")
         w.go("hosting")
-        self.assertTrue(w.use_public.isChecked())
-        self.assertFalse(w.use_account.isChecked())
+        self.assertFalse(w.use_account.isChecked())  # Cloudflare is an extra, off until ticked
+        self.assertIn("optional", w.use_account.text())
+        self.assertFalse(hasattr(w, "use_public"))
         w.go("unity")
         w.refresh_unity()
         self.assertFalse(w.next_button.isEnabled())
@@ -106,6 +107,9 @@ class WindowTest(unittest.TestCase):
             w.set_game("base", Path("/g/base"))
             w.set_game("update", Path("/g/update"))
             w.set_apk(Path("/a/good.apk"))
+            self.assertEqual(w.choices().host, "public")
+            w.use_account.setChecked(True)
+            w.use_account.setChecked(False)
             self.assertEqual(w.choices().host, "public")
             w.use_account.setChecked(True)
             w.go("build")
