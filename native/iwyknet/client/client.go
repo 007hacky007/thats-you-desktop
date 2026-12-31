@@ -111,8 +111,9 @@ func OfferMid(sdp string) (string, error) {
 
 // Options tune a client.
 type Options struct {
-	PingInterval time.Duration // 0 = 2s, < 0 = no pings
-	Timeout      time.Duration // Dial timeout when ctx has none; 0 = 17s
+	PingInterval time.Duration                // 0 = 2s, < 0 = no pings
+	Timeout      time.Duration                // Dial timeout when ctx has none; 0 = 17s
+	Raw          func(text bool, data []byte) // gets every frame as it arrives instead of Next; blocking it stops the reading
 }
 
 // Frame is one received frame. Text frames set Text and T (and JSON for
@@ -192,7 +193,11 @@ func Dial(ctx context.Context, p Params, o Options) (*Client, error) {
 	opened := make(chan struct{})
 	var openOnce sync.Once
 	dc.OnOpen(func() { openOnce.Do(func() { close(opened) }) })
-	dc.OnMessage(c.onMessage)
+	if o.Raw != nil {
+		dc.OnMessage(func(m webrtc.DataChannelMessage) { o.Raw(m.IsString, m.Data) })
+	} else {
+		dc.OnMessage(c.onMessage)
+	}
 	dc.OnClose(func() { c.shutdown("channel closed") })
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		if st == webrtc.PeerConnectionStateFailed || st == webrtc.PeerConnectionStateClosed {

@@ -10,7 +10,8 @@ import (
 
 // BuildJoinURL builds the QR payload of contract 2.4:
 // <base without fragment>#h=..&p=..&u=..&w=..&f=..&t=.. (keys in this order).
-func BuildJoinURL(base, ip string, port int, ufrag, pwd string, fingerprint []byte, token string) (string, error) {
+// art, the version of the art pack, adds &a=..; "" leaves it out.
+func BuildJoinURL(base, ip string, port int, ufrag, pwd string, fingerprint []byte, token, art string) (string, error) {
 	if i := strings.IndexByte(base, '#'); i >= 0 {
 		base = base[:i]
 	}
@@ -48,5 +49,9 @@ func BuildJoinURL(base, ip string, port int, ufrag, pwd string, fingerprint []by
 	b.WriteString(base64.RawURLEncoding.EncodeToString(fingerprint))
 	b.WriteString("&t=")
 	b.WriteString(token)
+	if art != "" {
+		b.WriteString("&a=")
+		b.WriteString(art)
+	}
 	return b.String(), nil
 }

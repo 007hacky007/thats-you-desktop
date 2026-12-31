@@ -137,6 +137,22 @@ func apiJoinURL(base string, out []byte) int32 {
 	return writeOut(u, out)
 }
 
+// apiArt loads the art pack for phones that opened the public page.
+func apiArt(path string) int32 {
+	gmu.Lock()
+	defer gmu.Unlock()
+	s, rc := started()
+	if s == nil {
+		return rc
+	}
+	a, err := server.LoadArt(path)
+	if err != nil {
+		return failErr(err)
+	}
+	s.SetArt(a)
+	return server.OK
+}
+
 func apiQR(text string, modules []byte, side *int32) int32 {
 	n, m, err := server.QR(text)
 	*side = int32(n)

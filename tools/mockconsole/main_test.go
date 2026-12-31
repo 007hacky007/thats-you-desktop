@@ -356,3 +356,27 @@ func TestProfileExercisesCameraEffects(t *testing.T) {
 		t.Error("confirm step does not check TrophyPhotoFXInfoMessage")
 	}
 }
+
+func TestArtFlag(t *testing.T) {
+	dir := t.TempDir()
+	pack, foreign := filepath.Join(dir, "PhoneArt.pack"), filepath.Join(dir, "foreign")
+	os.WriteFile(pack, []byte("IWYKART1 and the rest"), 0o600)
+	os.WriteFile(foreign, []byte("something else"), 0o600)
+	common := []string{"-ip", "127.0.0.1", "-cert", filepath.Join(dir, "c.pem"), "-scenario", "scenarios/join.json", "-auto", "-bot"}
+
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), append(common, "-art", foreign), &out, &errb); code != 2 || !strings.Contains(errb.String(), "art pack") {
+		t.Fatalf("foreign file: exit %d %s", code, errb.String())
+	}
+	out.Reset()
+	errb.Reset()
+	if code := run(context.Background(), append(common, "-art", pack), &out, &errb); code != 0 {
+		t.Fatalf("exit %d %s", code, errb.String())
+	}
+	var ready struct {
+		JoinURL string `json:"join_url"`
+	}
+	if err := json.Unmarshal(bytes.SplitN(out.Bytes(), []byte("\n"), 2)[0], &ready); err != nil || !strings.Contains(ready.JoinURL, "&a=") {
+		t.Fatalf("ready line %s (%v)", out.String(), err)
+	}
+}

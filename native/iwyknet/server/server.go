@@ -25,6 +25,7 @@ type Config struct {
 
 	// Not part of the C ABI; zero values give the contract defaults.
 	StunTimeout     time.Duration // pending peer without a hello; 0 = 15s
+	ArtStall        time.Duration // art download without progress; 0 = 20s
 	CloseFlush      time.Duration // graceful Close flush; 0 = 2s
 	StopFlush       time.Duration // Stop flush; 0 = 500ms
 	QueueMaxBytes   int           // 0 = 64 MiB
@@ -57,6 +58,8 @@ type Server struct {
 	sessions map[int32]*peer
 	pending  int
 	pendIP   map[string]int // pending peers per source IP
+	art      *Art
+	artPeers int // art downloads in progress
 }
 
 // Start binds the UDP port and starts serving.
@@ -86,6 +89,7 @@ func Start(cfg Config) (*Server, error) {
 	def(&cfg.PingInterval, 2*time.Second)
 	def(&cfg.HelloTimeout, 10*time.Second)
 	def(&cfg.StunTimeout, 15*time.Second)
+	def(&cfg.ArtStall, 20*time.Second)
 	def(&cfg.CloseFlush, 2*time.Second)
 	def(&cfg.StopFlush, 500*time.Millisecond)
 	if cfg.QueueMaxBytes <= 0 {
@@ -172,7 +176,11 @@ func (s *Server) Fingerprint() []byte { return s.cert.Fingerprint() }
 
 // JoinURL builds the QR payload (contract 2.4) for base.
 func (s *Server) JoinURL(base string) (string, error) {
-	return BuildJoinURL(base, s.ip.String(), s.port, s.ufrag, s.pwd, s.cert.Fingerprint(), s.token)
+	version := ""
+	if a := s.currentArt(); a != nil {
+		version = a.Version
+	}
+	return BuildJoinURL(base, s.ip.String(), s.port, s.ufrag, s.pwd, s.cert.Fingerprint(), s.token, version)
 }
 
 // Poll takes the next event without blocking.
@@ -442,8 +450,9 @@ func (s *Server) removePeer(p *peer, session int32) {
 	defer s.mu.Unlock()
 	if s.byUfrag[p.remoteUfrag] == p {
 		delete(s.byUfrag, p.remoteUfrag)
-		if session == 0 {
-			s.unpend(p)
+		s.unpend(p)
+		if p.art {
+			s.artPeers--
 		}
 	}
 	for _, k := range p.addrList {
@@ -456,8 +465,12 @@ func (s *Server) removePeer(p *peer, session int32) {
 	}
 }
 
-// unpend drops p from the pending counters (caller holds s.mu).
+// unpend drops p from the pending counters, once (caller holds s.mu).
 func (s *Server) unpend(p *peer) {
+	if p.unpended {
+		return
+	}
+	p.unpended = true
 	s.pending--
 	if s.pendIP[p.srcIP]--; s.pendIP[p.srcIP] <= 0 {
 		delete(s.pendIP, p.srcIP)

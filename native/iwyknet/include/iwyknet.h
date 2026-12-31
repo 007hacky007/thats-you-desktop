@@ -79,6 +79,8 @@ int32_t iwyk_start(int32_t udp_port, const char* lan_ip, const char* cert_path);
 int32_t iwyk_stop(void);                                          /* idempotent; OK when not started */
 int32_t iwyk_endpoint(uint8_t* out, int32_t cap);                 /* "192.168.1.23:47000"; returns length */
 int32_t iwyk_join_url(const char* base_url, uint8_t* out, int32_t cap); /* section 2.4; returns length */
+int32_t iwyk_art(const char* pack_path);                          /* after iwyk_start: art pack for phones that opened the public page;
+                                                                     iwyk_join_url adds its version. IWYK_E_ARG: missing or foreign file */
 int32_t iwyk_qr(const char* text, uint8_t* modules, int32_t cap, int32_t* side);
 int32_t iwyk_poll(iwyk_event* ev, uint8_t* buf, int32_t cap);
 int32_t iwyk_send_text(int32_t session, const uint8_t* utf8, int32_t len);

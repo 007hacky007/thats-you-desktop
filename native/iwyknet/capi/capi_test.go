@@ -72,7 +72,7 @@ func TestHeaderFunctionsAreExported(t *testing.T) {
 	for _, m := range ere.FindAllStringSubmatch(string(src), -1) {
 		ef = append(ef, m[1])
 	}
-	if len(hf) != 17 || !reflect.DeepEqual(hf, ef) {
+	if len(hf) != 18 || !reflect.DeepEqual(hf, ef) {
 		t.Fatalf("header %v\nexports %v", hf, ef)
 	}
 	if cEventSize() != 20 {
@@ -137,6 +137,7 @@ func TestNotStartedAndStop(t *testing.T) {
 		"binary":   apiSendBinary(1, 1, []byte("x")),
 		"close":    apiClose(1),
 		"buffered": apiBuffered(1),
+		"art":      apiArt("PhoneArt.pack"),
 	} {
 		if rc != server.ENotStarted {
 			t.Errorf("%s: %d", name, rc)
@@ -144,6 +145,35 @@ func TestNotStartedAndStop(t *testing.T) {
 	}
 	if apiStop() != server.OK || apiStop() != server.OK {
 		t.Fatal("stop not idempotent")
+	}
+}
+
+func TestArtPack(t *testing.T) {
+	apiSetLogLevel(server.LogOff)
+	dir := t.TempDir()
+	if rc := apiStart(0, "127.0.0.1", filepath.Join(dir, "c.pem")); rc != server.OK {
+		t.Fatalf("start: %d", rc)
+	}
+	defer apiStop()
+	pack, foreign := filepath.Join(dir, "PhoneArt.pack"), filepath.Join(dir, "foreign")
+	os.WriteFile(pack, []byte("IWYKART1 and the rest"), 0o600)
+	os.WriteFile(foreign, []byte("something else"), 0o600)
+	for _, p := range []string{"", filepath.Join(dir, "missing"), foreign} {
+		if rc := apiArt(p); rc != server.EArg {
+			t.Errorf("%q: %d", p, rc)
+		}
+	}
+	buf := make([]byte, 4096)
+	n := apiJoinURL("https://example.invalid/iwyk/", buf)
+	if n <= 0 || strings.Contains(string(buf[:n]), "&a=") {
+		t.Fatalf("join URL without art: %d %s", n, buf[:max(n, 0)])
+	}
+	if rc := apiArt(pack); rc != server.OK {
+		t.Fatalf("art: %d", rc)
+	}
+	n = apiJoinURL("https://example.invalid/iwyk/", buf)
+	if n <= 0 || !regexp.MustCompile(`&t=[A-Za-z0-9]{16}&a=[0-9a-f]{16}$`).MatchString(string(buf[:n])) {
+		t.Fatalf("join URL with art: %d %s", n, buf[:max(n, 0)])
 	}
 }
 

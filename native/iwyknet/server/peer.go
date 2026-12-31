@@ -17,6 +17,7 @@ import (
 const (
 	stPending = iota // no valid hello yet
 	stOpen           // authenticated session
+	stArt            // downloads the art pack; not a session
 	stClosing        // host Close in progress
 	stClosed
 )
@@ -40,6 +41,8 @@ type peer struct {
 	closedCh    chan struct{} // closed when the connection is torn down
 
 	addrList []string // guarded by s.mu
+	unpended bool     // left the pending counters; guarded by s.mu
+	art      bool     // counted in s.artPeers; guarded by s.mu
 
 	sendMu sync.Mutex // one ordered writer per session
 	reasm  Reassembler
@@ -108,7 +111,7 @@ func (p *peer) start() {
 	}
 	s.logf(LogDebug, "new %s", p.label())
 	p.addTimer(s.cfg.StunTimeout, func() {
-		if !p.authenticated() {
+		if p.pending() {
 			s.logf(LogInfo, "%s sent no hello in time", p.label())
 			p.finish(CloseTransport, "")
 		}
@@ -135,7 +138,7 @@ func (p *peer) start() {
 	p.mu.Unlock()
 	dc.OnOpen(func() {
 		p.addTimer(s.cfg.HelloTimeout, func() {
-			if !p.authenticated() {
+			if p.pending() {
 				s.logf(LogInfo, "%s: no hello within %v", p.label(), s.cfg.HelloTimeout)
 				p.finish(CloseTransport, "")
 			}
@@ -179,10 +182,11 @@ func (p *peer) fail(what string, err error) {
 	p.finish(CloseTransport, what)
 }
 
-func (p *peer) authenticated() bool {
+// pending: no valid first frame yet.
+func (p *peer) pending() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.session != 0
+	return p.state == stPending
 }
 
 func (p *peer) onMessage(m webrtc.DataChannelMessage) {
@@ -191,7 +195,7 @@ func (p *peer) onMessage(m webrtc.DataChannelMessage) {
 	state := p.state
 	p.mu.Unlock()
 	switch state {
-	case stClosed:
+	case stClosed, stArt:
 		return
 	case stPending:
 		p.onHello(m)
@@ -221,6 +225,10 @@ func (p *peer) onHello(m webrtc.DataChannelMessage) {
 	if !m.IsString {
 		s.logf(LogInfo, "%s: binary frame before hello", p.label())
 		p.finish(CloseProtocol, "")
+		return
+	}
+	if isArtRequest(m.Data, s.token) {
+		p.onArtRequest()
 		return
 	}
 	if _, err := CheckHello(m.Data, s.token); err != nil {

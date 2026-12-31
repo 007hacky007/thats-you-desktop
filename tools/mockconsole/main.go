@@ -64,6 +64,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	reportPath := fs.String("report", "", "write the JSON report here on exit")
 	servePage := fs.String("serve-page", "", "also serve this directory at /page/")
 	cataloguePath := fs.String("catalogue", "", "path of protocol/messages.json (default: searched upwards)")
+	art := fs.String("art", "", "art pack (PhoneArt.pack) sent to pages that ask for it")
 	check := fs.Bool("check", false, "validate scenario files (the remaining arguments) and exit")
 	verbose := fs.Bool("v", false, "log to stderr")
 	if err := fs.Parse(args); err != nil {
@@ -122,6 +123,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer srv.Stop()
+	if *art != "" {
+		a, err := server.LoadArt(*art)
+		if err != nil {
+			fmt.Fprintln(stderr, "mockconsole:", err)
+			return 2
+		}
+		srv.SetArt(a)
+	}
 	sip, sport := srv.Endpoint()
 	c, err := console.New(console.Options{Transport: serverTransport{srv}, Catalogue: cat, Scenario: sc, PageURL: *page, IP: sip, UDP: sport, Logf: logf})
 	if err != nil {

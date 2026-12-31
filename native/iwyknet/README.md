@@ -60,6 +60,8 @@ See `include/iwyknet.h` for the exact declarations and codes.
   every start.
 - `iwyk_join_url(base, out, cap)`: `<base>#h=..&p=..&u=..&w=..&f=..&t=..`; base must be http(s), any
   fragment is removed, at most 3800 bytes (4096 output bytes always suffice).
+- `iwyk_art(pack_path)`: after start, loads the art pack (`PhoneArt.pack`) for phones that opened the
+  public page; the join URL then ends with `&a=<version>`. E_ARG for a missing or foreign file.
 - `iwyk_qr(text, modules, cap, &side)`: level M, no quiet zone, 1 = dark. Works without start.
 - `iwyk_poll(&ev, buf, cap)`: 1 = event, 0 = empty, E_SMALLBUF leaves the event queued (`ev.kind`
   and `ev.len` set). 131072 bytes always suffice.
@@ -77,9 +79,14 @@ See `include/iwyknet.h` for the exact declarations and codes.
 - `iwyk_last_error`: message of the last failing call (a too-small buffer for it returns E_SMALLBUF
   and keeps the message).
 
+Art download: a phone may open a connection whose first frame is `{"t":"art","token":"<QR token>"}`
+instead of a hello. The answer is `{"t":"art","size":n,"version":"<16 hex>"}` and the pack as binary frames
+of at most 16384 bytes, or `{"t":"none"}`; then the phone closes. The host gets no events for it. At most 16
+downloads at once; one is closed when nothing arrived at the phone for 20 s.
+
 Server behaviour: demux by STUN USERNAME `<our ufrag>:<remote ufrag>` and by remote address (roaming
 maps a new address to the existing peer), at most 8 pending handshakes, hello within 10 s of channel
-open and 30 s of the first STUN, at most 16 sessions, a 2 s ping to every session, ICE timeouts 5 s /
+open and 15 s of the first STUN, at most 16 sessions, a 2 s ping to every session, ICE timeouts 5 s /
 25 s / 2 s, close on failed/closed only. Incoming text over 65536 bytes, any SCTP message over 262144
 bytes, a bad chunk or more than 4 partial transfers close the session with PROTOCOL. The event queue is
 capped at 64 MiB / 100000 events; a session whose frame does not fit is closed with PROTOCOL (its CLOSED

@@ -96,6 +96,9 @@ func iwyk_join_url(base *C.char, out *C.uint8_t, n C.int32_t) C.int32_t {
 	return C.int32_t(apiJoinURL(goStr(base), b))
 }
 
+//export iwyk_art
+func iwyk_art(packPath *C.char) C.int32_t { return C.int32_t(apiArt(goStr(packPath))) }
+
 //export iwyk_qr
 func iwyk_qr(text *C.char, modules *C.uint8_t, n C.int32_t, side *C.int32_t) C.int32_t {
 	if side == nil {

@@ -46,6 +46,7 @@ mockconsole -check FILE...
 - `-bot` plays the page side with in-process Go clients (one per scenario player). Scenarios marked `"bot": false` are skipped with a note (exit 0).
 - `-report` writes `{ "scenario", "pass", "steps": [{ "index", "id", "pass", "errors", "received" }], "catalogue_errors" }` on exit.
 - `-serve-page DIR` also serves DIR at `/page/`.
+- `-art PACK` sends this art pack (`work/PhoneArt.pack`) to pages that ask for it, as the game does for the public page; without it the answer is `none`.
 - `-catalogue` path of `protocol/messages.json` (default: searched upwards from the working directory and from the executable).
 - `-check` validates scenario files against the schema and the catalogue and exits 1 on errors.
 

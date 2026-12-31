@@ -38,10 +38,12 @@ const (
 	QRMaxModules      = 31329
 	ChunkHeaderLen    = 12
 	MaxPending        = 8
+	MaxArt            = 16 // art downloads at once
 	MaxHello          = 4096
 	MaxUID            = 128
 	MaxPartial        = 4
 	SendCap           = 8 << 20
+	artBuffer         = 1 << 20 // queued bytes of one art download
 	QueueMaxBytes     = 64 << 20
 	QueueMaxEvents    = 100000
 	Version           = "1.0.0"
