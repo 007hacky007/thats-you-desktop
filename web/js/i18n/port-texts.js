@@ -7,6 +7,7 @@ export const PORT_TEXTS = {
     'port.scanQr': 'Naskenuj k\u00f3d z televize fotoapar\u00e1tem a p\u0159ipoj se do hry',
     'port.rejoin': 'P\u0158IPOJIT ZNOVU',
     'port.rejoinHelp': 'P\u0159ipoj se k posledn\u00ed h\u0159e, nebo naskenuj k\u00f3d z televize',
+    'port.loadingArt': 'Na\u010d\u00edt\u00e1m obr\u00e1zky hry...',
     'port.connecting': 'P\u0159ipojov\u00e1n\u00ed...',
     'port.waiting': '\u010cek\u00e1n\u00ed, a\u017e t\u011b hra pust\u00ed dovnit\u0159...',
     'port.reconnecting': 'Znovu se p\u0159ipojuji...',

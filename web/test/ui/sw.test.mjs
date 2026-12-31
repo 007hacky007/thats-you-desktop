@@ -135,6 +135,18 @@ test('fetch is cache-first with network fill, navigations get index.html offline
   assert.equal(late2.body, 'LATE');
 });
 
+test('art a build does not have is answered without the network', async () => {
+  const files = { 'precache.json': { version: V1, files: ['index.html'] }, 'index.html': 'INDEX' };
+  const { fetched, dispatch, req } = makeEnv(files);
+  await dispatch('install');
+  await dispatch('activate');
+  fetched.length = 0;
+  for (const path of ['art/manifest.json', 'i18n/index.json']) {
+    assert.equal((await dispatch('fetch', { request: req(path) })).status, 404);
+  }
+  assert.deepEqual(fetched, []);
+});
+
 test('navigation picks up a new build in the background', async () => {
   const files = { 'precache.json': { version: V1, files: ['index.html'] }, 'index.html': 'OLD' };
   const { env, store, dispatch, req } = makeEnv(files);

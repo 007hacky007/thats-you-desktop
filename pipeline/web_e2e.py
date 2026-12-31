@@ -1,9 +1,10 @@
 """End-to-end test of the phone page: headless Chrome against the mock console over WebRTC Direct.
 
-CLI: python3 -m pipeline.web_e2e [--scenario NAME ...] [--all] [--art] [--headful] [--chrome PATH]
+CLI: python3 -m pipeline.web_e2e [--scenario NAME ...] [--all] [--art | --pack PACK] [--headful] [--chrome PATH]
                                   [--loopback] [--keep] [--out DIR] [--camera {pattern,default}]
 
-Per run: serve the page (web/, or the build_web output with --art) on a free local port, build
+Per run: serve the page (web/, the build_web output with --art, or with --pack the neutral build,
+which then gets the art of PACK from the mock console as from a real game) on a free local port, build
 tools/mockconsole into work/e2e/bin, start Chrome once (fake camera, CDP over a pipe). The fake
 camera shows a test pattern (bars, grid, diagonals, circle) written as a y4m file into the out dir
 at run time; --camera default keeps Chrome's built-in fake. Per scenario: start the mock console
@@ -275,10 +276,12 @@ def read_ready_line(stream, timeout: float, sink=None) -> dict:
 
 class ConsoleProcess:
     def __init__(self, binary: Path, scenario: Path, page_url: str, cert: Path, out_dir: Path,
-                 loopback: bool = False, ready_timeout: float = 30.0):
+                 loopback: bool = False, ready_timeout: float = 30.0, pack: Path | None = None):
         args = [str(binary), "-http", "127.0.0.1:0", "-udp", "0", "-ip", "127.0.0.1" if loopback else "",
                 "-page", page_url, "-cert", str(cert), "-scenario", str(Path(scenario).resolve()),
                 "-report", str(out_dir / "console-report.json")]
+        if pack:
+            args += ["-art", str(pack)]
         self.args = args
         out_dir.mkdir(parents=True, exist_ok=True)
         self._stdout_log = open(out_dir / "console-stdout.log", "w", encoding="utf-8")
@@ -323,10 +326,12 @@ def build_console(out_bin: Path, log=print) -> Path:
         raise E2EError("go not found on PATH")
     out_bin.parent.mkdir(parents=True, exist_ok=True)
     log(f"building mock console -> {out_bin}")
-    proc = subprocess.run([go, "build", "-o", str(out_bin), "."], cwd=str(CONSOLE_DIR),
+    tmp = out_bin.with_name(f"{out_bin.name}.{os.getpid()}")  # another run may be using out_bin
+    proc = subprocess.run([go, "build", "-o", str(tmp), "."], cwd=str(CONSOLE_DIR),
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if proc.returncode != 0:
         raise E2EError(f"go build of the mock console failed:\n{proc.stdout}")
+    os.replace(tmp, out_bin)
     return out_bin
 
 
@@ -446,13 +451,17 @@ def write_test_pattern(path: Path, width: int = PATTERN_W, height: int = PATTERN
 PAGE_ERROR_RE = re.compile(r"^\S+ (log\.error|exception): ")
 
 
+# a page without art of its own finds that out by asking for these two files
+OWN_ART_PROBE_RE = re.compile(r"status of 404 .*/(art/manifest|i18n/index)\.json$")
+
+
 def page_errors_from_lines(lines, page: str) -> list[str]:
     """log.error and exception lines of one page log, without the time stamp, prefixed with the page."""
     out = []
     for line in lines:
         line = line.rstrip("\n")
         m = PAGE_ERROR_RE.match(line)
-        if m:
+        if m and not OWN_ART_PROBE_RE.search(line):
             out.append(f"{page}: {line[m.start(1):]}")
     return out
 
@@ -696,8 +705,9 @@ class ScenarioRunner:
     """Runs one scenario. console: ConsoleProcess-like (ready, api, stop); open_page(player) -> PageDriver."""
 
     def __init__(self, scenario: Scenario, console, open_page, out_dir: Path, page_url: str,
-                 log=print, sleep=time.sleep):
+                 log=print, sleep=time.sleep, expect_art: bool = False):
         self.sc = scenario
+        self.expect_art = expect_art
         self.console = console
         self.open_page = open_page
         self.out_dir = out_dir
@@ -717,6 +727,8 @@ class ScenarioRunner:
                 pages.append(page)
                 page.navigate(join_url)
                 page.wait_screen("connect", None, CONNECT_TIMEOUT_MS)
+                if self.expect_art and not page.evaluate("document.body.classList.contains('art')"):
+                    raise E2EError(f"page {p} has the plain look instead of the pack's art")
         except (E2EError, cdp.CDPError) as e:
             setup_error = f"harness: opening the pages failed: {e}"
             self.log(f"  {setup_error}")
@@ -879,7 +891,10 @@ def run(args, log=print) -> int:
     out_root = Path(args.out).resolve() if args.out else work / "e2e" / stamp
     out_root.mkdir(parents=True, exist_ok=True)
     e2e_dir = work / "e2e"
-    mode = "art" if args.art else "neutral"
+    pack = Path(args.pack).resolve() if args.pack else None
+    if pack and not pack.is_file():
+        raise E2EError(f"no art pack at {pack} (run pipeline.build_web)")
+    mode = "pack" if pack else "art" if args.art else "neutral"
 
     if args.art:
         res = build_web.build(web_common.WEB_SRC, web_common.web_dist(), web_common.app_assets(),
@@ -887,6 +902,9 @@ def run(args, log=print) -> int:
         root = web_common.web_dist()
         if res["mode"] != "art":
             log("warning: --art requested but the build is neutral (no app export)")
+    elif pack:
+        root = out_root / "site"
+        build_web.build(web_common.WEB_SRC, root, art=False)
     else:
         root = web_common.WEB_SRC
     server, page_url = web_serve.start_background(root)
@@ -905,7 +923,8 @@ def run(args, log=print) -> int:
             sdir = out_root / sc.name
             sdir.mkdir(parents=True, exist_ok=True)
             try:
-                console = ConsoleProcess(binary, sc.path, page_url, e2e_dir / "dtls.pem", sdir, args.loopback)
+                console = ConsoleProcess(binary, sc.path, page_url, e2e_dir / "dtls.pem", sdir, args.loopback,
+                                         pack=pack)
             except (E2EError, OSError) as e:
                 log(f"  mock console failed: {e}")
                 results.append({"name": sc.name, "pass": False, "steps": [
@@ -915,7 +934,7 @@ def run(args, log=print) -> int:
             result = None
             try:
                 runner = ScenarioRunner(sc, console, lambda p, d=sdir: browser.open_page(d / f"page-{p}.log"),
-                                        sdir, page_url, log)
+                                        sdir, page_url, log, expect_art=pack is not None)
                 result = runner.run()
             finally:
                 browser.close_contexts()
@@ -945,7 +964,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m pipeline.web_e2e", description=__doc__.split("\n")[0])
     ap.add_argument("--scenario", action="append", metavar="NAME", help="scenario name or file (repeatable)")
     ap.add_argument("--all", action="store_true", help="every scenario in tools/mockconsole/scenarios")
-    ap.add_argument("--art", action="store_true", help="test the build_web output with the app's art")
+    look = ap.add_mutually_exclusive_group()
+    look.add_argument("--art", action="store_true", help="test the build_web output with the app's art")
+    look.add_argument("--pack", metavar="PACK", help="test the public (neutral) page with the art of this pack, "
+                                                     "for example work/PhoneArt.pack")
     ap.add_argument("--headful", action="store_true", help="show the browser")
     ap.add_argument("--chrome", help="Chrome or Chromium binary")
     ap.add_argument("--loopback", action="store_true", help="advertise 127.0.0.1 instead of the LAN IPv4")

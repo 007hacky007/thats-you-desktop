@@ -10,8 +10,9 @@
 //   debug=1                     show the log overlay
 
 import { h, clear } from './util/dom.js';
-import { loadI18n } from './i18n/i18n.js';
+import { loadI18n, portText } from './i18n/i18n.js';
 import { loadAssets, neutralAssets } from './assets/assets.js';
+import { getArt } from './art-boot.js';
 import { createApp, createDemoGame, applyBodyDataset } from './ui/app.js';
 import { createSound } from './ui/sound.js';
 import { loadScreen, SCREEN_MODULES } from './ui/registry.js';
@@ -155,6 +156,49 @@ function mediaStub(log) {
   };
 }
 
+function createArtProgress(root) {
+  let bar = null;
+  return (fraction) => {
+    if (!bar) {
+      neutralAssets().applyTheme(document.body);
+      const text = portText('port.loadingArt');
+      bar = h('progress', { class: 'art-progress', max: 1, attrs: { 'aria-label': text } });
+      clear(root);
+      root.appendChild(h('div', { class: 'app' },
+        h('main', { class: 'screen-host' },
+          h('div', { class: 'stack center' }, h('p', { class: 'text', testid: 'loading-art', text }), bar))));
+      applyBodyDataset(document.body, { screen: 'loading-art', variant: '', overlay: '' });
+    }
+    bar.value = fraction;
+  };
+}
+
+// The files of the game's art pack for a page without art of its own, or null for the plain look.
+async function gameArt(root, joinHash, log) {
+  try {
+    const [cacheMod, artMod, transportMod, clockMod, paramsMod] = await Promise.all([
+      import('./assets/pack-cache.js'),
+      import('./net/art.js'),
+      import('./net/transport.js'),
+      import('./util/clock.js'),
+      import('./net/params.js'),
+    ]);
+    const params = joinHash ? paramsMod.parseJoinParams(joinHash) : null;
+    return await getArt({
+      params,
+      cache: cacheMod.createPackCache(),
+      download: (onProgress) => artMod.downloadArt(params, {
+        transportFactory: (p) => transportMod.createRtcTransport(p, { log }), clock: clockMod.realClock, onProgress,
+      }),
+      onProgress: createArtProgress(root),
+      log,
+    });
+  } catch (e) {
+    log.warn(`game art: ${e && e.message}`);
+    return null;
+  }
+}
+
 async function loadLog() {
   try {
     const mod = await import('./util/log.js');
@@ -194,9 +238,29 @@ export async function boot() {
   globalThis.addEventListener('error', (e) => log.error(`error: ${e && e.message}`));
   globalThis.addEventListener('unhandledrejection', (e) => log.error(`unhandled: ${e && e.reason && e.reason.message ? e.reason.message : e && e.reason}`));
 
+  if (!frag.demo) {
+    globalThis.addEventListener('hashchange', () => {
+      // a new QR code scanned while the page is open
+      const next = parseFragment(location.hash);
+      if (next.joinHash !== frag.joinHash) location.reload();
+    });
+  }
+
+  let assets;
+  let files = null;
+  try {
+    assets = await loadAssets({});
+    if (assets.mode !== 'art' && !frag.demo) {
+      files = await gameArt(root, frag.joinHash, log);
+      if (files) assets = await loadAssets({ fetch: files.fetch, resolve: files.url });
+    }
+  } catch {
+    assets = neutralAssets();
+  }
+
   let i18n = null;
   try {
-    i18n = await loadI18n({});
+    i18n = await loadI18n(files ? { fetch: files.fetch } : {});
   } catch (e) {
     log.warn(`i18n: ${e && e.message}`);
     i18n = await loadI18n({ fetch: async () => ({ ok: false }) });
@@ -206,12 +270,7 @@ export async function boot() {
   document.title = i18n.t('port.title');
   if (frag.debug) mountDebugLog(log, i18n);
 
-  let assets;
-  try {
-    assets = await loadAssets({});
-  } catch {
-    assets = neutralAssets();
-  }
+  clear(root);
   assets.applyTheme(document.body);
   assets.fonts.load(document.documentElement).catch(() => {});
   log.info(`page lang ${i18n.lang} (${i18n.locale}), ${assets.mode} mode`);
@@ -273,11 +332,6 @@ export async function boot() {
   }
   const app = createApp({ root, game, media, i18n, assets, log, sound });
   await app.start();
-  globalThis.addEventListener('hashchange', () => {
-    // a new QR code scanned while the page is open
-    const next = parseFragment(location.hash);
-    if (next.joinHash !== frag.joinHash) location.reload();
-  });
   game.boot(params);
 }
 

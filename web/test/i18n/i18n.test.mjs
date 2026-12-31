@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickLanguage, formatText, loadI18n, isRtl } from '../../js/i18n/i18n.js';
+import { pickLanguage, formatText, loadI18n, isRtl, portText } from '../../js/i18n/i18n.js';
 import { EN } from '../../js/i18n/en.js';
+import { PORT_TEXTS } from '../../js/i18n/port-texts.js';
 
 const CODES = ['en', 'en-GB', 'fr', 'fr-CA', 'de', 'it', 'es', 'es-MX', 'pt', 'pt-BR', 'pl', 'ru',
   'nl', 'da', 'fi', 'no', 'sv', 'tr', 'cs', 'hu', 'el', 'ar', 'GBR'];
@@ -202,7 +203,6 @@ test('app keys in en.js exist in the extracted localisation (skipped without the
 });
 
 test('our own port texts are translated for Czech, English stays the last fallback', async () => {
-  const { PORT_TEXTS } = await import('../../js/i18n/port-texts.js');
   const fetch = fakeFetch({
     'i18n/index.json': { default: 'en', languages: { en: 'i18n/en.json', cs: 'i18n/cs.json' } },
     'i18n/cs.json': { PausedTitle: 'PAUZA' },
@@ -215,9 +215,16 @@ test('our own port texts are translated for Czech, English stays the last fallba
 });
 
 test('every Czech port text has an English original with the same placeholders', async () => {
-  const { PORT_TEXTS } = await import('../../js/i18n/port-texts.js');
   for (const [k, v] of Object.entries(PORT_TEXTS.cs)) {
     assert.ok(k in EN, k);
     assert.deepEqual(v.match(/\{\d\}/g) || [], EN[k].match(/\{\d\}/g) || [], k);
   }
+});
+
+test('port texts are available before any language file is loaded', () => {
+  assert.equal(portText('port.loadingArt', ['cs-CZ', 'en']), PORT_TEXTS.cs['port.loadingArt']);
+  assert.equal(portText('port.loadingArt', ['de']), EN['port.loadingArt']);
+  assert.equal(portText('port.loadingArt', ['en', 'cs']), EN['port.loadingArt']);
+  assert.equal(EN['port.loadingArt'], "Getting the game's pictures...");
+  assert.equal(PORT_TEXTS.cs['port.loadingArt'], 'Na\u010d\u00edt\u00e1m obr\u00e1zky hry...');
 });

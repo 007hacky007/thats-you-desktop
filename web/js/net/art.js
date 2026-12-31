@@ -1,13 +1,15 @@
 // Downloads the art pack from the game over a short data channel connection of its own, before
 // the game's own connection starts (native/iwyknet/server/art.go is the other side).
 
+import { LINK_TIMING } from './link.js';
+
 const VERSION = /^[0-9a-f]{16}$/;
 const MAX_SIZE = 64 << 20;
 
 // -> Promise<{ version, bytes } | null>; null when the game has no pack. Rejects when the game cannot
-// be reached within openMs, sends something unexpected, or sends nothing for stallMs.
+// be reached within openMs (error.unreachable), sends something unexpected, or sends nothing for stallMs.
 export function downloadArt(params, {
-  transportFactory, clock, onProgress = () => {}, openMs = 10000, stallMs = 20000,
+  transportFactory, clock, onProgress = () => {}, openMs = LINK_TIMING.openTimeout, stallMs = 20000,
 }) {
   return new Promise((resolve, reject) => {
     let transport = null;
@@ -16,13 +18,14 @@ export function downloadArt(params, {
     let version = null;
     let bytes = null;
     let got = 0;
+    let opened = false;
 
     function finish(error, value) {
       if (settled) return;
       settled = true;
       clock.clearTimeout(timer);
       if (transport) transport.close();
-      if (error) reject(error);
+      if (error) reject(opened ? error : Object.assign(error, { unreachable: true }));
       else resolve(value);
     }
     const fail = (why) => finish(new Error(`art download: ${why}`));
@@ -83,6 +86,7 @@ export function downloadArt(params, {
     expect(openMs, 'the game does not answer');
     transport.open().then(() => {
       if (settled) return;
+      opened = true;
       expect(stallMs, 'the game stopped sending');
       if (!transport.sendText(JSON.stringify({ t: 'art', token: params.t }))) fail('connection lost');
     }, finish);

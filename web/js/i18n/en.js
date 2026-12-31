@@ -102,6 +102,7 @@ export const EN = {
   'port.scanQr': 'Scan the code on the TV with your camera app to join',
   'port.rejoin': 'JOIN AGAIN',
   'port.rejoinHelp': 'Join the game you played last, or scan the code on the TV',
+  'port.loadingArt': "Getting the game's pictures...",
   'port.connecting': 'Connecting...',
   'port.waiting': 'Waiting for the game to let you in...',
   'port.reconnecting': 'Reconnecting...',

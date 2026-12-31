@@ -146,9 +146,9 @@ const FONT_FAMILIES = {
 
 const FALLBACK_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-function createAssets(manifest, base) {
+function createAssets(manifest, resolve) {
   const m = manifest;
-  const full = (p) => (p ? `${base}${p}` : null);
+  const full = (p) => (p ? resolve(p) : null);
   const spriteImageCache = new Map();
 
   const assets = {
@@ -165,8 +165,9 @@ function createAssets(manifest, base) {
     },
     sprite(name) {
       const s = m && m.atlas && Object.prototype.hasOwnProperty.call(m.atlas.sprites, name) ? m.atlas.sprites[name] : null;
-      if (!s) return null;
-      return { url: full(m.atlas.image), x: s.x, y: s.y, w: s.w, h: s.h, sheetW: m.atlas.width, sheetH: m.atlas.height, border: { ...s.border } };
+      const url = s ? full(m.atlas.image) : null;
+      if (!url) return null;
+      return { url, x: s.x, y: s.y, w: s.w, h: s.h, sheetW: m.atlas.width, sheetH: m.atlas.height, border: { ...s.border } };
     },
     applySprite(el, name) {
       const s = assets.sprite(name);
@@ -205,7 +206,7 @@ function createAssets(manifest, base) {
     },
     logo(langCode) {
       if (!m) return null;
-      return full(m.logos[logoCode(langCode)] || m.logos.EN || null);
+      return full(m.logos[logoCode(langCode)]) || full(m.logos.EN);
     },
     sound(event) {
       return m && Object.prototype.hasOwnProperty.call(m.sounds, event) ? full(m.sounds[event]) : null;
@@ -222,10 +223,10 @@ function createAssets(manifest, base) {
         if (!FF || !doc || !doc.fonts) return false;
         const loaded = new Set();
         await Promise.all(Object.entries(FONT_FAMILIES).map(async ([key, family]) => {
-          const u = m.fonts[key];
+          const u = full(m.fonts[key]);
           if (!u) return;
           try {
-            const face = new FF(family, cssUrl(full(u)), { display: 'swap' });
+            const face = new FF(family, cssUrl(u), { display: 'swap' });
             doc.fonts.add(face);
             await face.load();
             loaded.add(key);
@@ -274,7 +275,8 @@ async function cropSprite(s) {
   return blob ? URL.createObjectURL(blob) : null;
 }
 
-export async function loadAssets({ fetch: fetchFn, base = '' } = {}) {
+// resolve(path) -> the address of an art file, or null when there is none (default: base + path).
+export async function loadAssets({ fetch: fetchFn, base = '', resolve = (p) => `${base}${p}` } = {}) {
   const f = fetchFn || globalThis.fetch?.bind(globalThis);
   let manifest = null;
   if (f) {
@@ -285,10 +287,10 @@ export async function loadAssets({ fetch: fetchFn, base = '' } = {}) {
       manifest = null;
     }
   }
-  return createAssets(manifest, base);
+  return createAssets(manifest, resolve);
 }
 
 // Neutral assets without any fetch (used when loading itself fails).
 export function neutralAssets() {
-  return createAssets(null, '');
+  return createAssets(null, () => null);
 }

@@ -12,6 +12,7 @@
 const CACHE_PREFIX = 'iwyk-';
 const RUNTIME_CACHE = 'iwyk-runtime';
 const VERSIONED = /^iwyk-[0-9a-f]{16}$/;
+const BUILD_FOLDERS = ['art/', 'i18n/'];
 const UPDATE_EVERY_MS = 60 * 1000;
 
 function cacheNameFor(version) {
@@ -55,6 +56,12 @@ function clean(res) {
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope).href;
+}
+
+// Folders that are listed completely in precache.json: what is not cached does not exist, and
+// asking the network for it would hold up the page on a phone without internet.
+function isBuildFile(url) {
+  return BUILD_FOLDERS.some((f) => url.startsWith(scopeUrl(f)));
 }
 
 let activeCache = null;
@@ -132,6 +139,7 @@ async function handle(request, event) {
     } else {
       const hit = await fromCache(name, request);
       if (hit) return hit;
+      if (isBuildFile(request.url)) return new Response(null, { status: 404 });
     }
     try {
       const res = await fetch(request);

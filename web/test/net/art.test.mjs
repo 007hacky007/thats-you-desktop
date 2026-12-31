@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { downloadArt } from '../../js/net/art.js';
 import { createFakeTransportFactory } from './fake-transport.mjs';
+import { LINK_TIMING } from '../../js/net/link.js';
 import { createFakeClock, flush } from '../../js/util/clock.js';
 
 const PARAMS = { h: '10.0.0.1', p: 1, u: 'u', w: 'w', f: 'f', t: 'tok', a: '0123456789abcdef' };
@@ -94,19 +95,30 @@ test('silence ends the download, slow bytes do not', async () => {
   assert.equal(d.t.closed, true);
 });
 
-test('a game that cannot be reached is an error soon', async () => {
-  const d = start({ autoOpen: false, openMs: 10000 });
-  await d.clock.advanceAsync(10001);
+test('the connection gets as much time as the one of the game itself', async () => {
+  const d = start({ autoOpen: false });
+  await d.clock.advanceAsync(LINK_TIMING.openTimeout - 1);
+  assert.equal(d.out.error, null);
+  await d.clock.advanceAsync(2);
   await d.settled;
-  assert.ok(d.out.error instanceof Error);
+  assert.equal(d.out.error.unreachable, true);
   assert.equal(d.t.closed, true);
 
   const failed = start({ autoOpen: false });
   failed.t.fail(new Error('ice failed'));
   await failed.settled;
   assert.match(failed.out.error.message, /ice failed/);
+  assert.equal(failed.out.error.unreachable, true);
   assert.equal(failed.t.closed, true);
   assert.equal(failed.clock.pending(), 0);
+});
+
+test('a connection lost later is not "unreachable"', async () => {
+  const d = start();
+  await flush();
+  d.t.remoteClose();
+  await d.settled;
+  assert.ok(!d.out.error.unreachable);
 });
 
 test('a transport that cannot be made is an error', async () => {

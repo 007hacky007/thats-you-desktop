@@ -186,6 +186,25 @@ test('base prefix applies to the manifest fetch and to every url', async () => {
   assert.equal(a.sprite('popup').url, 'p/art/gui/atlas.png');
 });
 
+test('a resolver gives the addresses, a file it does not know counts as missing', async () => {
+  const known = new Set(['art/gui/atlas.png', 'art/cards/card_artist.png', 'art/fx/Warp.png', 'art/fonts/H.otf', 'art/logos/mainLogo_EN.png']);
+  const a = await loadAssets({ fetch: fetchOf({ 'art/manifest.json': MANIFEST }), resolve: (p) => (known.has(p) ? `blob:${p}` : null) });
+  assert.equal(a.mode, 'art');
+  assert.equal(a.sprite('popup').url, 'blob:art/gui/atlas.png');
+  assert.equal(a.card('CARD_1'), 'blob:art/cards/card_artist.png');
+  assert.equal(a.effectMap('Warp'), 'blob:art/fx/Warp.png');
+  assert.equal(a.fonts.heading, 'blob:art/fonts/H.otf');
+  assert.equal(a.fonts.body, null);
+  assert.equal(a.url('ui.polaroid'), null);
+  assert.equal(a.sound('GENERIC_BUTTON_CLICKED'), null);
+  assert.equal(a.scenario('3').background, null);
+  assert.equal(a.logo('pt'), 'blob:art/logos/mainLogo_EN.png');
+
+  const empty = await loadAssets({ fetch: fetchOf({ 'art/manifest.json': MANIFEST }), resolve: () => null });
+  assert.equal(empty.sprite('popup'), null);
+  assert.equal(empty.applySprite({ style: {} }, 'popup'), false);
+});
+
 test('applySprite sets background styles', async () => {
   const a = await loadAssets({ fetch: fetchOf({ 'art/manifest.json': MANIFEST }) });
   const el = { style: {}, classList: { add() {} } };

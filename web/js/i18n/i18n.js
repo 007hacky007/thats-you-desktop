@@ -64,6 +64,12 @@ function defaultLanguages() {
   return ['en'];
 }
 
+// One of the port's own texts before any language file is loaded.
+export function portText(key, languages = defaultLanguages()) {
+  const table = PORT_TEXTS[pickLanguage(languages, ['en', ...Object.keys(PORT_TEXTS)])];
+  return (table && table[key]) || EN[key] || key;
+}
+
 export async function loadI18n({ languages, fetch: fetchFn, locale, base = '' } = {}) {
   const langs = languages || defaultLanguages();
   const f = fetchFn || globalThis.fetch?.bind(globalThis);

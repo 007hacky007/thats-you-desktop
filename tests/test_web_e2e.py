@@ -217,6 +217,9 @@ class FakePage:
             raise E2EError(f"screen {screen} not reached")
         return {"screen": screen}
 
+    def evaluate(self, expr):
+        return self.screens.get("art", False)
+
     def screenshot(self, path):
         self.log.append((self.name, "screenshot", path.name))
 
@@ -260,7 +263,7 @@ class FakeConsole:
 
 
 class RunnerTests(unittest.TestCase):
-    def run_scenario(self, verdicts=None, screens=None, data=None, page_done_fails=()):
+    def run_scenario(self, verdicts=None, screens=None, data=None, page_done_fails=(), **kw):
         log = []
         api = FakeAPI(log, verdicts or {}, page_done_fails)
         pages = {}
@@ -270,7 +273,7 @@ class RunnerTests(unittest.TestCase):
             return pages[p]
         with tempfile.TemporaryDirectory() as t:
             runner = web_e2e.ScenarioRunner(web_e2e.parse_scenario(data or scenario()), FakeConsole(api), open_page,
-                                            Path(t), "http://127.0.0.1:9/", log=lambda m: None, sleep=lambda s: None)
+                                            Path(t), "http://127.0.0.1:9/", log=lambda m: None, sleep=lambda s: None, **kw)
             return runner.run(), log
 
     def test_flow_order(self):
@@ -287,6 +290,12 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual([s["id"] for s in result["steps"]], ["join", "dup"])
         self.assertTrue(result["steps"][0]["screenshot"].endswith("00-join.png"))
         self.assertIsNone(result["steps"][1]["screenshot"])
+
+    def test_pages_must_use_the_art_of_the_pack(self):
+        self.assertTrue(self.run_scenario(screens={"art": True}, expect_art=True)[0]["pass"])
+        result, _ = self.run_scenario(screens={"art": False}, expect_art=True)
+        self.assertFalse(result["pass"])
+        self.assertIn("plain look", result["steps"][0]["errors"][0])
 
     def test_console_failure_and_harness_failure_are_reported(self):
         result, _ = self.run_scenario(verdicts={1: {"pass": False, "errors": ["missing hello"]}},
@@ -510,6 +519,14 @@ class PageErrorTests(unittest.TestCase):
             "http://127.0.0.1:1/css/art/ui/TableTop2_Albedo.png",
             "page-0: exception: TypeError: x is undefined",
         ])
+
+    def test_looking_for_art_of_its_own_is_no_error(self):
+        line = ("09:00:00.000 log.error: Failed to load resource: the server responded with a status of 404 () "
+                "https://page.invalid/p1/{}\n")
+        log = [line.format(f) for f in ("art/manifest.json", "i18n/index.json", "art/ui/a.png")]
+        got = web_e2e.page_errors_from_lines(log, "page-0")
+        self.assertEqual(len(got), 1)
+        self.assertIn("art/ui/a.png", got[0])
 
     def test_collect_from_directory(self):
         with tempfile.TemporaryDirectory() as t:
