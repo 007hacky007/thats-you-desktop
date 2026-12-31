@@ -141,5 +141,116 @@ class SceneTest(unittest.TestCase):
         self.assertIn("m_Script: {fileID: 11500000, guid: pkg, type: 3}", out)
 
 
+
+GRAIN = """namespace UnityStandardAssets.ImageEffects
+{
+\tpublic class NoiseAndGrain : Effect
+\t{
+\t\tprivate void BuildMesh(Mesh mesh)
+\t\t{
+\t\t\tfor (float num9 = 0f; num9 < 1f; num9 += num3)
+\t\t\t{
+\t\t\t\tfor (float num10 = 0f; num10 < 1f; num10 += num4)
+\t\t\t\t{
+\t\t\t\t\tAdd(num9, num10);
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t}
+}
+"""
+COPIER = """public class ScreenCopier : MonoBehaviour
+{
+\tpublic Texture2D asTexture()
+\t{
+\t\tTexture2D t = new Texture2D(Screen.width, Screen.height);
+\t\tt.ReadPixels(new Rect(0f, 0f, Screen.width, Screen.height), 0, 0);
+\t\treturn t;
+\t}
+}
+"""
+FLOW = """public class FlowBase : MonoBehaviour
+{
+\tprotected void SetAnimatedCameraCoroutine(Coroutine coroutine)
+\t{
+\t\tm_IncidentalCamCoroutine = coroutine;
+\t}
+
+\tprotected IEnumerator StopIncidentalCameraRoutine()
+\t{
+\t\tif (m_IncidentalCamCoroutine != null)
+\t\t{
+\t\t\tStopCoroutine(m_IncidentalCamCoroutine);
+\t\t}
+\t\tyield break;
+\t}
+}
+"""
+FLAGS = """%YAML 1.1
+--- !u!1 &10
+GameObject:
+  m_Name: Flag_03
+--- !u!1 &20
+GameObject:
+  m_Name: Flag_01
+--- !u!137 &11
+SkinnedMeshRenderer:
+  m_GameObject: {fileID: 10}
+  m_Bones:
+  - {fileID: 99}
+  m_RootBone: {fileID: 99}
+--- !u!183 &22
+Cloth:
+  m_GameObject: {fileID: 20}
+--- !u!137 &21
+SkinnedMeshRenderer:
+  m_GameObject: {fileID: 20}
+  m_Bones: []
+  m_BlendShapeWeights: []
+  m_RootBone: {fileID: 0}
+"""
+
+
+class ConsoleErrorsTest(unittest.TestCase):
+    def setUp(self):
+        from pipeline.game_edits.recipes import r035_console_errors as r
+        self.r = r
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        scripts = "Assets/Scripts/Assembly-CSharp/"
+        self.files = {
+            "Assets/Plugins/Assembly-CSharp-firstpass/UnityStandardAssets/ImageEffects/NoiseAndGrain.cs": GRAIN,
+            scripts + "ScreenCopier.cs": COPIER, scripts + "FlowBase.cs": FLOW, r.FLAG_SCENE: FLAGS}
+        for name, text in self.files.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(text)
+
+    def test_the_recipe_is_applied_and_fixes_each_file(self):
+        from pipeline.game_edits.recipes import ALL
+        self.assertIn(self.r.RECIPE, ALL)
+        self.assertEqual(sorted(ge.apply_recipe(self.root, self.r.RECIPE)), sorted(self.files))
+        grain, copier, flow, flags = ((self.root / n).read_text() for n in self.files)
+        self.assertIn("for (int column = 0; column < num5; column++)", grain)
+        self.assertIn("float num10 = row * num4;", grain)
+        self.assertNotIn("+= num", grain)
+        self.assertNotIn("Screen.width", copier)
+        self.assertEqual(copier.count("screenCopy.height"), 2)
+        self.assertIn("m_IncidentalCamOwner = this;", flow)
+        self.assertIn("m_IncidentalCamOwner.StopCoroutine(m_IncidentalCamCoroutine);", flow)
+        self.assertIn("private static FlowBase m_IncidentalCamOwner;", flow)
+        self.assertEqual(flags.count("  m_Bones:\n  - {fileID: 99}\n"), 2)
+        self.assertNotIn("m_RootBone: {fileID: 0}", flags)
+
+    def test_a_scene_without_these_flags_stays_as_it_is(self):
+        p = self.root / self.r.FLAG_SCENE
+        p.write_text(FLAGS.replace("Flag_03", "Other"))
+        before = p.read_bytes()
+        self.assertEqual(self.r.link_flag_bone(self.root), [])
+        self.assertEqual(p.read_bytes(), before)
+        p.unlink()
+        self.assertEqual(self.r.link_flag_bone(self.root), [])
+
+
 if __name__ == "__main__":
     unittest.main()

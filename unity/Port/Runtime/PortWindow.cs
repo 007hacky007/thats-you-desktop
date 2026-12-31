@@ -2,6 +2,8 @@
 // - The game was made for a 16:9 TV: when the player window is resized, it snaps back to 16:9
 //   (keeping the edge the user dragged), once the size has been stable for a moment.
 // - -portMute silences all output (automated test runs).
+// - no error console over the game (it is a development build); everything is in Player.log.
+//   -portConsole shows it.
 // - vsync off so frame time comes from the real clock (see Update).
 
 using System;
@@ -26,6 +28,8 @@ namespace PortRuntime
                 AudioListener.volume = 0f;
                 Debug.Log("[PortWindow] muted (-portMute)");
             }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-portConsole") < 0)
+                Debug.developerConsoleEnabled = false;
             Ensure();
         }
 
