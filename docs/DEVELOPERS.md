@@ -20,7 +20,7 @@ This repository contains no game or app files and no code taken from them. Every
 - The Android APK of the companion app (`com.playstation.iwyk`), for the phone page's original art, fonts and texts. Without it the page still works with plain styling.
 - A Mac with Apple silicon for building (the Windows game is built on the Mac too).
 - Unity 6000.6.10f1 (install it with Unity Hub; add "Windows Build Support (Mono)" for the Windows build).
-- Python 3.11 or newer with the `cryptography` package (`pip install cryptography`, used to read .pkg backups), Go 1.27 or newer, cmake, the .NET runtime (`dotnet`), Node.js 20 or newer.
+- Python 3.11 or newer with the `cryptography` and `Pillow` packages (`pip install cryptography Pillow`; they read .pkg backups and pack the phone page's art), Go 1.27 or newer, cmake, the .NET runtime (`dotnet`), Node.js 20 or newer.
 - For the Windows build: a mingw-w64 cross compiler (`brew install mingw-w64`) or `zig`.
 - Google Chrome for the automated tests.
 - Somewhere to host the phone page over HTTPS: a Cloudflare account (free tier is enough), or your own web server.
@@ -87,7 +87,7 @@ The phone controller is a static web page (source in `web/`). Host it anywhere t
 
 Keep the address to yourself. It is never written into this repository, and the hooks refuse commits that contain it.
 
-`python3 -m pipeline.build_web` copies `web/` into `work/web-dist` and adds the original art, fonts and texts from your app export. `--no-art` builds the neutral page, which works the same with plain styling. `--sounds` also copies the app's interface sounds.
+`python3 -m pipeline.build_web` copies `web/` into `work/web-dist` and adds the original art, fonts and texts from your app export. `--no-art` builds the neutral page, which works the same with plain styling. `--sounds` also copies the app's interface sounds. A page with the original art is also packed into `work/PhoneArt.pack` (pictures as WebP; needs Pillow), which the game sends to phones that opened the public page.
 
 `python3 -m pipeline.deploy_web` uploads the page (`--build` builds first, `--dry-run` only prints the plan). Set `web_deploy` in `config/local.json` to one of:
 

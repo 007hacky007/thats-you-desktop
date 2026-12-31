@@ -5,7 +5,9 @@ CLI: python3 -m pipeline.build_web [--out DIR] [--no-art] [--sounds]
 The page source comes from web/ (committed). The art, fonts and localisation come from the owner's
 own app export (<work>/export/app/ExportedProject/Assets) and are only ever written to the build
 output, never to the repository. Without the export (or with --no-art) the output is the neutral
-page. Output layout and art/manifest.json follow the networking contract, section 6.1.
+page. A page with the app's art is also packed into <work>/PhoneArt.pack (pipeline/art_pack.py), which
+the game sends to phones that opened the public page. Output layout and art/manifest.json follow the
+networking contract, section 6.1.
 
 Sprite entries in the manifest: x, y (from the top of the atlas), w, h, border [left, right, top,
 bottom] and padding [left, right, top, bottom], in atlas pixels.
@@ -21,7 +23,7 @@ import struct
 import sys
 from pathlib import Path
 
-from pipeline import web_common
+from pipeline import art_pack, web_common
 
 UI_FILES = [
     ("polaroid", "blankPolaroid"),
@@ -437,6 +439,17 @@ def build(web: Path, out: Path, assets: Path | None = None, *, art: bool = True,
     return {"mode": mode, "files": len(output_files(out)), "version": pre["version"], "warnings": warnings}
 
 
+def update_pack(mode: str, out: Path, pack: Path) -> str | None:
+    """Pack the art of a page that has it (for the public page); a neutral page has no pack."""
+    if mode != "art":
+        pack.unlink(missing_ok=True)
+        return None
+    try:
+        return art_pack.build(out, pack)
+    except ImportError as e:
+        raise BuildError("packing the phone art needs Pillow (pip install Pillow)") from e
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m pipeline.build_web", description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, help="output folder (default <work>/web-dist)")
@@ -450,11 +463,16 @@ def main(argv=None) -> int:
         out = args.out or web_common.web_dist(cfg)
         res = build(args.web, out, web_common.app_assets(cfg), art=not args.no_art, sounds=args.sounds,
                     warn=lambda m: print(f"warning: {m}", file=sys.stderr))
-    except (BuildError, web_common.WebConfigError, OSError) as e:
+        pack = web_common.work_dir(cfg) / art_pack.FILE_NAME
+        # the pack belongs to the page in the work folder; a page built elsewhere leaves it alone
+        packed = update_pack(res["mode"], out, pack) if args.out is None else None
+    except (BuildError, web_common.WebConfigError, ValueError, OSError) as e:
         print(f"build_web: {e}", file=sys.stderr)
         return 1
     print(f"built {res['mode']} page: {res['files']} files, version {res['version']}, "
           f"{len(res['warnings'])} warnings -> {out}")
+    if packed:
+        print(f"packed the phone art: {pack.stat().st_size / 1e6:.1f} MB, version {packed} -> {pack}")
     return 0
 
 
