@@ -142,6 +142,8 @@ type Client struct {
 	errText string
 	done    chan struct{}
 	once    sync.Once
+	pcOnce  sync.Once
+	pcErr   error
 }
 
 type quietLogs struct{}
@@ -299,7 +301,7 @@ func (c *Client) shutdown(why string) {
 		c.notify = make(chan struct{})
 		c.mu.Unlock()
 		close(c.done)
-		go c.pc.Close()
+		go c.closePC()
 	})
 }
 
@@ -397,5 +399,11 @@ func (c *Client) Buffered() int { return int(c.dc.BufferedAmount()) }
 // Close closes the connection.
 func (c *Client) Close() error {
 	c.shutdown("closed by client")
-	return c.pc.Close()
+	return c.closePC()
+}
+
+// closePC closes the connection once; every caller waits until that is done.
+func (c *Client) closePC() error {
+	c.pcOnce.Do(func() { c.pcErr = c.pc.Close() })
+	return c.pcErr
 }
