@@ -10,11 +10,20 @@ const GOOD = '#h=192.168.1.23&p=47000&u=AbCd1234&w=abcdefghijklmnopqrstuvwx&f=' 
 
 test('parseJoinParams accepts the QR fragment', () => {
   assert.deepEqual(parseJoinParams(GOOD), {
-    h: '192.168.1.23', p: 47000, u: 'AbCd1234', w: 'abcdefghijklmnopqrstuvwx', f: FP, t: 'TOKEN0123456789',
+    h: '192.168.1.23', p: 47000, u: 'AbCd1234', w: 'abcdefghijklmnopqrstuvwx', f: FP, t: 'TOKEN0123456789', a: null,
   });
   // without the leading '#', with a full URL, with extra keys
   assert.equal(parseJoinParams(GOOD.slice(1)).p, 47000);
   assert.equal(parseJoinParams('https://example.invalid/iwyk/' + GOOD + '&debug=1').h, '192.168.1.23');
+});
+
+test('the version of the art pack is optional', () => {
+  assert.equal(parseJoinParams(GOOD + '&a=0123456789abcdef').a, '0123456789abcdef');
+  for (const a of ['', '0123456789abcde', '0123456789abcdef0', '0123456789ABCDEF', '../../../../x']) {
+    const p = parseJoinParams(GOOD + '&a=' + a);
+    assert.equal(p.a, null, a);
+    assert.equal(p.h, '192.168.1.23', a);
+  }
 });
 
 test('parseJoinParams rejects every invalid field', () => {
