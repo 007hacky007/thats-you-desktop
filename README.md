@@ -87,7 +87,7 @@ You build the game yourself from your own copy, with a small builder app. You ch
 
 **The phone page** is the web page the phones play on. The builder offers two ways to put it online:
 
-- **The free Cloudflare tunnel** (the default): nothing to set up. Each time the game starts, it puts the page online by itself, so the computer needs internet then. The QR code appears a few seconds after the main menu.
+- **The ready-made page** (the default): nothing to set up. Phones open a page of this project that has nothing of the game in it, and your computer sends them the original pictures and texts over your Wi-Fi. The first time that takes a few seconds; the phone then keeps them.
 - **Your own Cloudflare account**: the page gets a fixed address on your free account. You only sign in once in your browser; the builder does everything else.
 
 Building from the command line, without the app, is described in [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
@@ -101,7 +101,7 @@ Building from the command line, without the app, is described in [docs/DEVELOPER
 | Disk space | About 60 GB while building, about 7 GB for the finished game |
 | To play | A Mac with Apple silicon, or a Windows 10/11 PC (experimental) |
 | Phones | Any recent iPhone or Android phone with a camera: Safari 16.4+ or Chrome |
-| Network | Phones and computer on the same Wi-Fi, and internet when the game starts (for the free tunnel) |
+| Network | Phones and computer on the same Wi-Fi. Phones need internet to open the page the first time. |
 
 ## Questions
 
@@ -111,7 +111,11 @@ Building from the command line, without the app, is described in [docs/DEVELOPER
 
 **Can I use a game controller?** The PS4 controller mapping for PC pads is experimental and untested. The keyboard always works.
 
-**Do the phones need internet?** To open the page, yes. During the game they talk directly to the computer over your Wi-Fi.
+**Do the phones need internet?** To open the page the first time, yes. During the game they talk directly to the computer over your Wi-Fi.
+
+**Do our photos go anywhere?** No. Photos, drawings and answers go from the phone straight to your computer over your Wi-Fi, never to the internet.
+
+**The phone shows a plain page without the original pictures.** It could not get them from the computer. Check that the phone is on the same Wi-Fi and scan the code again. The game can be played either way.
 
 **A phone says "Could not join because the game has already started".** Players can only join before the game starts. Finish or quit the game, and everybody joins from the main menu.
 

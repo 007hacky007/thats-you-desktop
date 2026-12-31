@@ -1,0 +1,44 @@
+name: phone page
+
+# Puts the neutral phone page on GitHub Pages. Finished games store its address (.../p1/), so p1 must
+# stay online: a change that older games cannot follow goes to a new folder next to it.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "web/**"
+      - "pipeline/build_web.py"
+      - "pipeline/web_common.py"
+      - ".github/workflows/phone-page.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}p1/
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - name: Tests
+        run: node --test 'web/test/**/*.test.mjs'
+      - name: Page
+        run: python3 -m pipeline.build_web --no-art --out _site/p1
+      - name: No game files
+        run: test ! -e _site/p1/art && test ! -e _site/p1/i18n
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
