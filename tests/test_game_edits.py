@@ -242,6 +242,12 @@ class ConsoleErrorsTest(unittest.TestCase):
         self.assertEqual(flags.count("  m_Bones:\n  - {fileID: 99}\n"), 2)
         self.assertNotIn("m_RootBone: {fileID: 0}", flags)
 
+    def test_a_scene_with_windows_line_ends_is_fixed_too(self):
+        p = self.root / self.r.FLAG_SCENE
+        p.write_bytes(FLAGS.replace("\n", "\r\n").encode())
+        self.assertEqual(self.r.link_flag_bone(self.root), [self.r.FLAG_SCENE])
+        self.assertEqual(p.read_bytes().count(b"- {fileID: 99}"), 2)
+
     def test_a_scene_without_these_flags_stays_as_it_is(self):
         p = self.root / self.r.FLAG_SCENE
         p.write_text(FLAGS.replace("Flag_03", "Other"))

@@ -21,7 +21,7 @@ def link_flag_bone(root: Path) -> list[str]:
     p = Path(root) / FLAG_SCENE
     if not p.exists():
         return []
-    text = p.read_text(encoding="utf-8", newline="")
+    text = p.read_text(encoding="utf-8")
     flag, other = _renderer_of(text, "Flag_01"), _renderer_of(text, "Flag_03")
     bones = other and re.search(r"  m_Bones:\n(?:  - .*\n)+", other[0])
     bone = other and re.search(r"  m_RootBone: .*\n", other[0])
@@ -29,7 +29,7 @@ def link_flag_bone(root: Path) -> list[str]:
         return []
     block = flag[0].replace("  m_Bones: []\n", bones[0])
     block = re.sub(r"  m_RootBone: .*\n", lambda _: bone[0], block)
-    p.write_text(text[:flag.start()] + block + text[flag.end():], encoding="utf-8", newline="")
+    p.write_bytes((text[:flag.start()] + block + text[flag.end():]).encode("utf-8"))
     return [FLAG_SCENE]
 
 
