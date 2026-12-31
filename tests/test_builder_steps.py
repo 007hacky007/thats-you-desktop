@@ -137,6 +137,28 @@ class FinishTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in out.iterdir()), ["PhoneArt.pack", "my notes.txt"])
 
 
+class ReleaseDigestTest(unittest.TestCase):
+    LONG = ("merge", "extract-game", "extract-app", "project")
+
+    def digests(self, d):
+        c = choices(Path(d))
+        ctx = steps.Context(c)
+        return {s.name: s.digest(ctx) for s in steps.plan(c) if s.name in self.LONG}
+
+    def test_new_release_keeps_finished_steps(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("base", "upd", "a.apk"):
+                (Path(d) / name).write_text(name)
+            before = self.digests(d)
+            self.assertEqual(sorted(before), sorted(self.LONG))
+            with mock.patch("builder.VERSION", "9.9.9"), mock.patch.object(steps, "VERSION", "9.9.9", create=True):
+                self.assertEqual(self.digests(d), before)
+            with mock.patch.object(steps, "STEPS_VERSION", "9.9.9"):
+                after = self.digests(d)
+            for name in self.LONG:
+                self.assertNotEqual(after[name], before[name], name)
+
+
 class ProjectDigestTest(unittest.TestCase):
     def test_project_is_redone_when_the_game_edits_change(self):
         from pipeline import build_all

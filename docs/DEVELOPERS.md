@@ -106,7 +106,7 @@ The page works offline once loaded, keeps the phone screen on while playing, and
 - Inputs (`pipeline/inputs.py`, `pipeline/pkg.py`, `pipeline/pfs.py`): game folders or decrypted backup `.pkg` files (read by our own code; every block is checked against its signature or checksum), title and version check, APK checked by its SHA-256.
 - Unity (`pipeline/unity_install.py`): the editor is found in Unity Hub's folders or installed through Hub's headless mode; the licence is checked with a throwaway batch-mode project before the long import.
 - Packaging: `work/venv-builder/bin/python -m builder.package --prebuilt DIR` (a venv with PySide6, cryptography, pyinstaller, Pillow) makes the DMG or the EXE in `work/package`, with a `.sha256`. The packaged app checks itself with `--self-test`.
-- Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both apps on GitHub's macOS and Windows runners and attaches them to a draft release. Publish the draft after checking it.
+- Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both apps on GitHub's macOS and Windows runners and attaches them to a draft release. Publish the draft after checking it. Set `STEPS_VERSION` in `builder/steps.py` to the new version only when the output of merge, extract-game, extract-app or project changed since the last release: it makes players repeat those steps (about an hour).
 
 ### Phone page modes
 

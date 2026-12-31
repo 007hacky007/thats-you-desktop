@@ -21,9 +21,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from builder import VERSION
 from builder.state import State
 
+# Part of every digest. Raise it to the version of the release only when the output of merge,
+# extract-game, extract-app or project changes; otherwise players keep their hour-long steps.
+STEPS_VERSION = "1.3.2"
 NEED_GB = 60
 CONFIG_FILE = "builder-config.json"
 LOCK_FILE = ".builder.lock"
@@ -160,7 +162,7 @@ def work_lock(work: Path):
 
 
 def _digest(*parts) -> str:
-    return hashlib.sha256(("\0".join(str(p) for p in parts) + "\0" + VERSION).encode()).hexdigest()[:20]
+    return hashlib.sha256(("\0".join(str(p) for p in parts) + "\0" + STEPS_VERSION).encode()).hexdigest()[:20]
 
 
 def _file_key(p: Path | None) -> str:
