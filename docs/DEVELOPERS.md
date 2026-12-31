@@ -109,7 +109,7 @@ The page works offline once loaded, keeps the phone screen on while playing, and
 
 ### Phone page modes
 
-Finished games store the public address, so `p1/` has to work with every released game: keep the QR parameters, the messages and the pack format compatible. For a change that older games cannot follow, publish a second folder (`p2/`) for new games and keep `p1/` as it is.
+Finished games store the public address, so `p1/` has to work with every released game: keep the QR parameters, the messages and the pack format compatible. For a change that older games cannot follow, publish a second folder (`p2/`) for new games and keep `p1/` as it is. Both share one origin, so `p2/` needs its own cache names in `sw.js` and `pack-cache.js`, or each page deletes the other's files.
 
 `page_host` in `iwyk-net.json` (and in `config/local.json`):
 

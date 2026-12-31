@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { getArt } from '../../js/art-boot.js';
+import { getArt, watchScreen } from '../../js/art-boot.js';
+import { flush } from '../../js/util/clock.js';
 import { packBytes, TEXT } from './pack-fixture.mjs';
 
 const versionOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
@@ -18,6 +19,7 @@ function setup({ stored = null, answers = [], keeps = true } = {}) {
   const calls = { get: [], put: [], downloads: 0 };
   return {
     calls,
+    screen: () => ({ interrupted: async () => false, stop() {} }),
     cache: {
       async get(version) {
         calls.get.push(version);
@@ -113,4 +115,67 @@ test('a game that cannot be reached is not tried twice', async () => {
   const s = setup({ answers: [Object.assign(new Error('no answer'), { unreachable: true }), NEW] });
   assert.equal(await getArt({ params: { a: NEW.version }, ...s }), null);
   assert.equal(s.calls.downloads, 1);
+});
+
+// A phone screen: `interruptions` says for each failure whether the phone was locked meanwhile.
+function fakeScreen(interruptions = []) {
+  const s = { started: 0, stopped: 0, asked: 0 };
+  s.make = () => {
+    s.started++;
+    return { interrupted: async () => interruptions[s.asked++] === true, stop: () => { s.stopped++; } };
+  };
+  return s;
+}
+
+test('the screen is kept on during a download and only then', async () => {
+  const kept = setup({ stored: OLD });
+  const idle = fakeScreen();
+  await getArt({ params: { a: OLD.version }, ...kept, screen: idle.make });
+  assert.equal(idle.started, 0);
+  for (const answers of [[NEW], [new Error('x'), new Error('x')], [null]]) {
+    const s = setup({ answers });
+    const screen = fakeScreen();
+    await getArt({ params: { a: NEW.version }, ...s, screen: screen.make });
+    assert.deepEqual([screen.started, screen.stopped], [1, 1]);
+  }
+});
+
+test('a phone that was locked meanwhile gets another try', async () => {
+  const gone = Object.assign(new Error('no answer'), { unreachable: true });
+  const s = setup({ answers: [new Error('stalled'), new Error('stalled'), gone, NEW] });
+  const screen = fakeScreen([true, true, true]);
+  assert.equal(await nameOf(await getArt({ params: { a: NEW.version }, ...s, screen: screen.make })), 'new');
+  assert.equal(s.calls.downloads, 4);
+});
+
+test('a phone that keeps being locked gets the plain look in the end', async () => {
+  const s = setup({ answers: Array(20).fill(new Error('stalled')) });
+  const screen = fakeScreen(Array(20).fill(true));
+  assert.equal(await getArt({ params: { a: NEW.version }, ...s, screen: screen.make }), null);
+  assert.equal(s.calls.downloads, 5);
+});
+
+test('watchScreen waits for a hidden page and tells about it once', async () => {
+  const listeners = new Set();
+  const doc = {
+    visibilityState: 'visible',
+    addEventListener: (k, fn) => listeners.add(fn),
+    removeEventListener: (k, fn) => listeners.delete(fn),
+  };
+  const show = (v) => { doc.visibilityState = v; for (const fn of [...listeners]) fn(); };
+  let stopped = 0;
+  const w = watchScreen({ keepAwake: () => ({ stop: () => { stopped++; } }), doc });
+  assert.equal(await w.interrupted(), false);
+  show('hidden');
+  let answer = null;
+  w.interrupted().then((v) => { answer = v; });
+  await flush();
+  assert.equal(answer, null); // still in the pocket: no point in trying
+  show('visible');
+  await flush();
+  assert.equal(answer, true);
+  assert.equal(await w.interrupted(), false);
+  w.stop();
+  assert.equal(stopped, 1);
+  assert.equal(listeners.size, 0);
 });
