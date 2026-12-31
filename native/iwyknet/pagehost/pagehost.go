@@ -46,7 +46,9 @@ type Config struct {
 	// earlier would let phones (and the home router's DNS cache) see "no such host" for it.
 	Verify      func(url string) error
 	VerifyEvery time.Duration // pause between Verify attempts; 0 = 2s
-	VerifyFor   time.Duration // give up after; 0 = 90s
+	// VerifyFor is when to give up and ask for a new address; 0 = 30 min. Keep it long: Cloudflare can
+	// take over 20 minutes to put an address in DNS, and a new address starts that wait again.
+	VerifyFor time.Duration
 	// PidFile records the running cloudflared. If the game was killed or crashed, its tunnel
 	// may still run; the next Start ends it (only if that process is a cloudflared). "" = none.
 	PidFile string
@@ -164,6 +166,17 @@ func ParseURL(line string) (string, bool) {
 	return m, true
 }
 
+var levelRe = regexp.MustCompile(`^\S+Z (DBG|INF|WRN) `)
+
+// isErrorLine reports whether a cloudflared log line can explain why it ended. The reason it gives
+// up with ("failed to request quick Tunnel: ...") is a bare line without a time and level.
+func isErrorLine(line string) bool {
+	if strings.Contains(line, "ERR") || strings.Contains(line, "error") {
+		return true
+	}
+	return strings.TrimSpace(line) != "" && !levelRe.MatchString(line)
+}
+
 // Host is a running page server with its tunnel.
 type Host struct {
 	cfg  Config
@@ -179,6 +192,7 @@ type Host struct {
 	attempts int
 	child    *exec.Cmd
 	running  bool
+	gaveUp   string // why verify ended the current cloudflared
 }
 
 // Start serves cfg.Dir and starts the tunnel in the background.
@@ -200,7 +214,7 @@ func Start(cfg Config) (*Host, error) {
 		cfg.VerifyEvery = 2 * time.Second
 	}
 	if cfg.VerifyFor == 0 {
-		cfg.VerifyFor = 90 * time.Second
+		cfg.VerifyFor = 30 * time.Minute
 	}
 	if cfg.PidFile != "" {
 		endStale(cfg.PidFile, cfg.Cloudflared)
@@ -309,6 +323,10 @@ func (h *Host) verify(cmd *exec.Cmd, url string) {
 		err := h.cfg.Verify(url)
 		h.mu.Lock()
 		current := h.child == cmd && h.running
+		if current && err != nil {
+			h.state, h.url = Starting, ""
+			h.detail = "waiting for Cloudflare to put the address online, this can take a few minutes (" + err.Error() + ")"
+		}
 		h.mu.Unlock()
 		if !current {
 			return
@@ -318,7 +336,9 @@ func (h *Host) verify(cmd *exec.Cmd, url string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			h.set(Starting, "", "the tunnel address does not work yet: "+err.Error())
+			h.mu.Lock()
+			h.gaveUp = "the tunnel address does not work: " + err.Error()
+			h.mu.Unlock()
 			killTree(cmd) // restart with a new address
 			return
 		}
@@ -352,7 +372,7 @@ func (h *Host) runOnce() error {
 		os.WriteFile(h.cfg.PidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
 	}
 	h.mu.Lock()
-	h.child, h.running = cmd, true
+	h.child, h.running, h.gaveUp = cmd, true, ""
 	stopped := false
 	select {
 	case <-h.stop:
@@ -375,7 +395,7 @@ func (h *Host) runOnce() error {
 			if u, ok := ParseURL(line); ok {
 				go h.verify(cmd, u+"/")
 			}
-			if strings.Contains(line, "ERR") || strings.Contains(line, "error") {
+			if isErrorLine(line) {
 				last = append(last, strings.TrimSpace(line))
 				if len(last) > 3 {
 					last = last[1:]
@@ -388,9 +408,12 @@ func (h *Host) runOnce() error {
 	<-lines
 	h.mu.Lock()
 	h.running = false
+	gaveUp := h.gaveUp
 	h.mu.Unlock()
 	why := "the tunnel stopped"
-	if len(last) > 0 {
+	if gaveUp != "" {
+		why = gaveUp
+	} else if len(last) > 0 {
 		why = last[len(last)-1]
 	} else if err != nil {
 		why = "the tunnel stopped: " + err.Error()

@@ -1,6 +1,7 @@
 package pagehost
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,7 +27,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "args:", strings.Join(os.Args[1:], " "))
 		time.Sleep(30 * time.Second)
 	case "fail":
-		fmt.Fprintln(os.Stderr, "ERR failed to request quick Tunnel: no internet")
+		fmt.Fprintln(os.Stderr, "2026-11-27T09:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...")
+		fmt.Fprintln(os.Stderr, "failed to request quick Tunnel: no internet") // the real one has no level here
 		os.Exit(1)
 	}
 }
@@ -146,6 +148,19 @@ func TestTunnelFailsThenRetries(t *testing.T) {
 	}
 }
 
+func TestAddressThatNeverWorksSaysWhy(t *testing.T) {
+	verify := func(string) error { return errors.New("no answer from DNS") }
+	h, err := Start(Config{Dir: site(t), Cloudflared: self(t), Env: []string{"FAKE_CF=ok"}, Verify: verify,
+		VerifyEvery: 10 * time.Millisecond, VerifyFor: 50 * time.Millisecond, Retry: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Stop()
+	if _, detail := waitState(t, h, Failed); !strings.Contains(detail, "no answer from DNS") {
+		t.Errorf("detail %q", detail)
+	}
+}
+
 func TestMissingCloudflared(t *testing.T) {
 	h, err := Start(Config{Dir: site(t), Cloudflared: filepath.Join(t.TempDir(), "nope"), Retry: time.Hour})
 	if err != nil {
@@ -249,6 +264,53 @@ func TestReadyOnlyAfterVerify(t *testing.T) {
 	defer mu.Unlock()
 	if calls != 3 {
 		t.Errorf("verify called %d times before ready", calls)
+	}
+}
+
+// Cloudflare can take many minutes to put a new address in DNS. A restart would get another address
+// and start that wait again, so the tunnel must stay up and the screen must say what is going on.
+func TestSlowAddressKeepsTheTunnel(t *testing.T) {
+	var mu sync.Mutex
+	online := false
+	verify := func(string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if !online {
+			return errors.New("not in DNS yet")
+		}
+		return nil
+	}
+	h, err := Start(Config{Dir: site(t), Cloudflared: self(t), Env: []string{"FAKE_CF=ok"}, Verify: verify,
+		VerifyEvery: 10 * time.Millisecond, Retry: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Stop()
+	deadline := time.Now().Add(5 * time.Second)
+	detail := ""
+	for detail == "" && time.Now().Before(deadline) {
+		_, _, detail = h.State()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(detail, "few minutes") || !strings.Contains(detail, "not in DNS yet") {
+		t.Errorf("detail while waiting %q", detail)
+	}
+	mu.Lock()
+	online = true
+	mu.Unlock()
+	if _, detail := waitState(t, h, Ready); detail != "" || h.Attempts() != 1 {
+		t.Errorf("detail %q after %d tunnel starts, want one", detail, h.Attempts())
+	}
+}
+
+func TestDefaultWaitCoversSlowDNS(t *testing.T) {
+	h, err := Start(Config{Dir: site(t), Cloudflared: self(t), Env: []string{"FAKE_CF=ok"}, Verify: okVerify})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Stop()
+	if h.cfg.VerifyFor < 25*time.Minute { // the longest delay reported so far was 22 minutes
+		t.Errorf("gives up after %v", h.cfg.VerifyFor)
 	}
 }
 

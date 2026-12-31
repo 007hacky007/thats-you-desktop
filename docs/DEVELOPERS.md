@@ -112,7 +112,7 @@ The page works offline once loaded, keeps the phone screen on while playing, and
 
 `page_host` in `iwyk-net.json` (and in `config/local.json`):
 
-- `"tunnel"` (default when no `phone_page_url` is set): the game serves `PhonePage/` next to it and publishes it with the bundled `cloudflared` as a Cloudflare quick tunnel. The address is shown only after it resolves through DNS-over-HTTPS and serves the page (about 15 s). A tunnel left over by a crash is ended at the next start.
+- `"tunnel"` (default when no `phone_page_url` is set): the game serves `PhonePage/` next to it and publishes it with the bundled `cloudflared` as a Cloudflare quick tunnel. The address is shown only after it resolves through DNS-over-HTTPS and serves the page (about 15 s, but Cloudflare sometimes takes minutes; the tunnel is kept, because a new address would start the wait again). A tunnel left over by a crash is ended at the next start.
 - `"url"`: phones open `phone_page_url`, for example a Worker deployed with `python3 -m pipeline.deploy_web` or with the builder's account option (`python3 -m pipeline.cf_account --deploy`, pinned wrangler installed with `npm ci --ignore-scripts` from `pipeline/wrangler/package-lock.json`).
 
 ## Tests
