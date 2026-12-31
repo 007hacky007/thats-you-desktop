@@ -23,7 +23,7 @@ export function jpeg(n = 100, seed = 7) {
 
 export const cmd = (action, extra = {}) => ({ TypeString: 'ClientQuizCommandMessage', action, time: 0, ...extra });
 
-export function createHarness({ backend = createMemoryBackend(), clock = createFakeClock(START), draftTimeoutMs, seed = 0 } = {}) {
+export function createHarness({ backend = createMemoryBackend(), clock = createFakeClock(START), draftTimeoutMs, seed = 0, hidden } = {}) {
   const factory = createFakeTransportFactory();
   const log = createLog({ now: () => clock.now() });
   let n = 0;
@@ -41,6 +41,7 @@ export function createHarness({ backend = createMemoryBackend(), clock = createF
     makeUrl: () => 'blob:t/' + (++urls),
     revokeUrl: (u) => revoked.push(u),
     visibility: null,
+    hidden,
     draftTimeoutMs,
   });
   const views = [];

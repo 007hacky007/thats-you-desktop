@@ -430,6 +430,57 @@ test('a second tab with the same uid replaces the first, which does not reconnec
   assert.equal(b.game.popup.reason, 'replaced');
 });
 
+test('an old tab that slept through "replaced" does not take the player back when it wakes', async () => {
+  for (const wakes of ['connection gone', 'silent']) {
+    const clock = createFakeClock(START);
+    const backend = createMemoryBackend();
+    const con = createConsole();
+    const a = await phone(con, { backend, clock });
+    a.game.boot(PARAMS);
+    a.game.actions.play();
+    await settle(a);
+    const old = a.tr();
+    const recv = old.recvText;
+    old.recvText = () => {}; // the phone put this tab to sleep
+    const b = await phone(con, { backend, clock });
+    b.game.boot(PARAMS);
+    await settle(b);
+    old.recvText = recv;
+    if (wakes === 'silent') await settle(a, 18000);
+    else old.remoteClose();
+    a.game.wake();
+    await settle(a, 60000);
+    assert.equal(a.factory.created.length, 1, wakes);
+    assert.deepEqual(a.game.popup, { reason: 'replaced', reconnect: true }, wakes);
+    assert.equal(b.game.popup, null, wakes);
+    // the player can still choose the old tab
+    a.game.actions.reconnect();
+    await settle(a);
+    assert.equal(a.at, 'joined', wakes);
+  }
+});
+
+test('a tab that starts in the background joins only when the player looks at it', async () => {
+  const clock = createFakeClock(START);
+  const backend = createMemoryBackend();
+  const con = createConsole();
+  const a = await phone(con, { backend, clock });
+  a.game.boot(PARAMS);
+  a.game.actions.play();
+  await settle(a);
+  let hidden = true;
+  const b = createHarness({ backend, clock, seed: ++phones, hidden: () => hidden });
+  con.attach(b);
+  b.game.boot(PARAMS);
+  await settle(b, 5000);
+  assert.equal(b.factory.created.length, 0);
+  assert.equal(a.game.popup, null);
+  hidden = false;
+  b.game.wake();
+  await settle(b);
+  assert.equal(b.at, 'joined');
+});
+
 test('pending then joined, and a refusing console', async () => {
   const con = createConsole({ pendingFrames: 1 });
   const a = await phone(con);

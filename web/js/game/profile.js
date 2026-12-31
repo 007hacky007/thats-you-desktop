@@ -89,6 +89,17 @@ export function createProfile({ storage, uuid = defaultUuid, clock }) {
     storage.setJSON('lastJoin', o);
   }
 
+  // All tabs of a browser are the same player. The tab that connected last owns the place in the
+  // game; a tab that slept through "replaced" sees here that it is not its place any more.
+  function takePlace(tab) {
+    storage.set('tab', tab);
+  }
+
+  function ownsPlace(tab) {
+    const o = storage.get('tab');
+    return o === null || o === tab;
+  }
+
   // Session restore: same SessionID (as a string) keeps the saved profile;
   // otherwise forget the player id, portrait and "profile done", keep the
   // name/card/guest as suggestions and remember the new session.
@@ -126,5 +137,5 @@ export function createProfile({ storage, uuid = defaultUuid, clock }) {
     storage.set('playerId', String(id));
   }
 
-  return { uid, lastJoin, saveLastJoin, setActive, touchJoin, applySession, saved, saveProfile, setPlayerId };
+  return { uid, takePlace, ownsPlace, lastJoin, saveLastJoin, setActive, touchJoin, applySession, saved, saveProfile, setPlayerId };
 }

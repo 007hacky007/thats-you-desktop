@@ -49,6 +49,7 @@ export function createGame(opts = {}) {
   const timing = { ...GAME_TIMING, ...(opts.timing || {}) };
   const linkTiming = { ...LINK_TIMING, ...(opts.linkTiming || {}) };
   const visibility = opts.visibility === undefined ? watchVisibility : opts.visibility;
+  const hidden = opts.hidden || (() => globalThis.document?.visibilityState === 'hidden');
 
   const em = createEmitter({ onError: (e) => log.error('listener: ' + (e && e.stack || e)) });
   const profile = createProfile({ storage, uuid, clock });
@@ -57,6 +58,8 @@ export function createGame(opts = {}) {
 
   let link = null;
   let uid = '';
+  let tab = ''; // this page load, see profile.takePlace
+  let bootWaits = false; // started in the background: joins when the player looks at it
   let params = null; // join params in use (from the QR or lastJoin)
   let everJoined = false;
   let popup = null;
@@ -137,7 +140,10 @@ export function createGame(opts = {}) {
     my.on('content', (tid, data) => link === my && downloads.binary(tid, data));
     my.on('end', (e) => link === my && onEnd(e));
     my.on('state', () => em.emit('link', my.state));
-    if (mode === 'first') machine.showConnect('connecting');
+    if (mode === 'first') {
+      profile.takePlace(tab);
+      machine.showConnect('connecting');
+    }
     log.info('connecting (' + mode + ')');
     my.connect();
   }
@@ -259,6 +265,7 @@ export function createGame(opts = {}) {
   // ---------------------------------------------------------------- reconnect
 
   function startReconnect() {
+    if (lostPlace()) return;
     log.info('connection lost, reconnecting');
     recon = { startedAt: clock.now(), attempt: 0, retry: null, deadline: null };
     recon.deadline = clock.setTimeout(giveUp, timing.reconnectGiveUp);
@@ -273,7 +280,7 @@ export function createGame(opts = {}) {
     if (recon.retry !== null) clock.clearTimeout(recon.retry);
     recon.retry = clock.setTimeout(() => {
       recon.retry = null;
-      connectOnce('reconnect');
+      if (!lostPlace()) connectOnce('reconnect');
     }, d);
   }
 
@@ -290,12 +297,25 @@ export function createGame(opts = {}) {
     endSession('failed', true);
   }
 
+  // Another tab of this browser plays now: never take the place back without a tap.
+  function lostPlace() {
+    if (profile.ownsPlace(tab)) return false;
+    log.info('another tab is playing');
+    endSession('replaced', true);
+    return true;
+  }
+
   // The page came back to the foreground.
   function wake() {
+    if (bootWaits && !hidden()) {
+      bootWaits = false;
+      if (!link) connectOnce('first');
+      return;
+    }
     if (recon && recon.retry !== null) {
       clock.clearTimeout(recon.retry);
       recon.retry = null;
-      connectOnce('reconnect');
+      if (!lostPlace()) connectOnce('reconnect');
       return;
     }
     if (link && link.state === 'joined' && link.silentFor() > timing.silentWake) {
@@ -308,12 +328,18 @@ export function createGame(opts = {}) {
 
   function boot(p) {
     uid = profile.uid();
+    tab = uuid();
     if (visibility && !unwatch) unwatch = visibility(() => wake());
     const last = profile.lastJoin();
     if (p) {
       params = paramsOf(p);
       if (last && sameJoin(last, p) && last.active === true && clock.now() - last.at < REJOIN_MAX_AGE_MS) {
-        connectOnce('first');
+        if (hidden()) {
+          bootWaits = true;
+          machine.showConnect('ready');
+        } else {
+          connectOnce('first');
+        }
         return;
       }
       machine.showConnect('ready');
@@ -335,6 +361,7 @@ export function createGame(opts = {}) {
       params = paramsOf(last);
     }
     if (link && link.state !== 'closed') return;
+    bootWaits = false;
     stopReconnect();
     setPopup(null);
     connectOnce('first');
