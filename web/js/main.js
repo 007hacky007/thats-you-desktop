@@ -77,6 +77,15 @@ export function demoOverlay(overlay) {
   return res;
 }
 
+// A failed join for the demo popups, with lines as long as they get.
+const DEMO_FAILURE = {
+  params: { h: '192.168.100.200', p: 47000 }, mode: 'first', cause: 'open-timeout', ms: 17000,
+  info: {
+    ice: 'checking', dtls: 'connecting', gathering: 'complete', sent: 24, answered: 0, local: ['host udp wifi', 'host udp cellular'],
+    steps: ['ice checking 0.1', 'offer 0.1', 'connection connecting 0.1', 'answer 0.1', 'ice disconnected 5.1', 'ice failed 15.2'],
+  },
+};
+
 function simpleLog() {
   const entries = [];
   const subs = new Set();
@@ -298,7 +307,7 @@ export async function boot() {
       log.warn(`demo without camera module: ${e && e.message}`);
       media = mediaStub(log);
     }
-    const game = createDemoGame({ view, popup: ov.popup, overlays: ov.overlays, log, lastRxAgo: ov.lastRxAgo });
+    const game = createDemoGame({ view, popup: ov.popup, overlays: ov.overlays, log, lastRxAgo: ov.lastRxAgo, failure: DEMO_FAILURE });
     const app = createApp({ root, game, media, i18n, assets, log, sound });
     await app.start();
     if (ov.local) app.openOverlay(ov.local);

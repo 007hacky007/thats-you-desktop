@@ -2,7 +2,7 @@
 // the message envelope and content chunking (contract 2.1 - 2.3).
 //
 // A link is single use. It always ends with exactly one 'end' event:
-//   { cause, reason, wasJoined }
+//   { cause, reason, wasJoined, info? }   info: what the transport knows (see diagnose.js)
 // cause: 'open-timeout' | 'open-failed' | 'hello-timeout' | 'pending-timeout'
 //        | 'refused' (reason: number) | 'bye' (reason: string)
 //        | 'transport' | 'death' | 'local'
@@ -63,6 +63,7 @@ export function createLink({ params, uid, transportFactory, clock, log = nullLog
     for (const item of queue.splice(0)) if (item.resolve) item.resolve(false);
     reasm.reset();
     const tr = transport;
+    const info = tr && tr.info ? tr.info() : null;
     if (tr) {
       tr.onText = null;
       tr.onBinary = null;
@@ -75,7 +76,7 @@ export function createLink({ params, uid, transportFactory, clock, log = nullLog
     }
     setState('closed');
     log.info('link end: ' + cause + (reason !== undefined ? ' ' + reason : ''));
-    em.emit('end', { cause, reason, wasJoined });
+    em.emit('end', { cause, reason, wasJoined, ...(info ? { info } : {}) });
   }
 
   function touch() {

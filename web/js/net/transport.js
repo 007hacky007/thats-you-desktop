@@ -3,6 +3,7 @@
 // This is the only module of the logic layer that uses browser APIs.
 
 import { buildAnswer } from './sdp.js';
+import { watchPeer } from './diagnose.js';
 import { nullLog } from '../util/log.js';
 
 export function createRtcTransport(params, { log = nullLog } = {}) {
@@ -11,6 +12,8 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
   let opened = false;
   let closed = false;
   let rejectOpen = null;
+  let watch = null;
+  let polling = null;
 
   const t = {
     onText: null,
@@ -27,6 +30,7 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
     sendText,
     sendBinary,
     close,
+    info: () => (watch ? watch.info() : null), // for the details of a failed join
   };
 
   function lost(why) {
@@ -41,7 +45,13 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
     if (t.onClose) t.onClose(why);
   }
 
+  function stopPolling() {
+    clearInterval(polling);
+    polling = null;
+  }
+
   function shutdown() {
+    stopPolling();
     try {
       if (dc) dc.close();
     } catch {
@@ -58,6 +68,8 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
     const RTC = globalThis.RTCPeerConnection;
     if (typeof RTC !== 'function') throw new Error('WebRTC is not available');
     pc = new RTC({ iceServers: [] });
+    watch = watchPeer(pc);
+    polling = setInterval(() => watch.poll(), 1000);
     dc = pc.createDataChannel('game', { negotiated: true, id: 0 });
     dc.binaryType = 'arraybuffer';
     const openPromise = new Promise((resolve, reject) => {
@@ -65,6 +77,8 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
       dc.onopen = () => {
         if (closed) return;
         opened = true;
+        watch.step('open');
+        stopPolling();
         rejectOpen = null;
         resolve();
       };
@@ -89,12 +103,18 @@ export function createRtcTransport(params, { log = nullLog } = {}) {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       log.debug('pc ' + s);
+      watch.step('connection ' + s);
       if (s === 'failed' || s === 'closed') lost('connection ' + s);
     };
-    pc.oniceconnectionstatechange = () => log.debug('ice ' + pc.iceConnectionState);
+    pc.oniceconnectionstatechange = () => {
+      log.debug('ice ' + pc.iceConnectionState);
+      watch.step('ice ' + pc.iceConnectionState);
+    };
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    watch.step('offer');
     await pc.setRemoteDescription({ type: 'answer', sdp: buildAnswer(params, offer.sdp) });
+    watch.step('answer');
     await openPromise;
   }
 

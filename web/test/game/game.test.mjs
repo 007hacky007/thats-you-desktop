@@ -449,3 +449,21 @@ test('lastJoin.at is refreshed while joined', async () => {
   h.g2p({ TypeString: 'JoinLeaveMessage' });
   assert.ok(JSON.parse(h.backend.getItem('iwyk.lastJoin')).at >= START + 60000);
 });
+
+test('a failed join keeps its details until the next try', async () => {
+  const h = createHarness();
+  await h.boot();
+  assert.equal(h.game.failure, null);
+  await h.play();
+  h.tr().info = () => ({ ice: 'checking', sent: 9, answered: 0 });
+  await h.tick(17000);
+  const f = h.game.failure;
+  assert.equal(f.cause, 'open-timeout');
+  assert.equal(f.ms, 17000);
+  assert.equal(f.mode, 'first');
+  assert.equal(f.params.h, '192.168.1.23');
+  assert.equal(f.info.sent, 9);
+  h.game.actions.dismissPopup();
+  await h.play();
+  assert.equal(h.game.failure, null);
+});

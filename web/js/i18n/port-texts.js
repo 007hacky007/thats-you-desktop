@@ -39,5 +39,7 @@ export const PORT_TEXTS = {
     'port.ok': 'OK',
     'port.close': 'ZAV\u0158\u00cdT',
     'port.reconnect': 'P\u0158IPOJIT ZNOVU',
+    'port.copyDetails': 'KOP\u00cdROVAT DETAILY',
+    'port.detailsCopied': 'ZKOP\u00cdROV\u00c1NO',
   },
 };

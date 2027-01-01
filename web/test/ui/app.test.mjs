@@ -214,3 +214,33 @@ test('the newest view wins when modules load out of order', async () => {
   app.destroy();
   clearRegistryCache();
 });
+
+test('the popup of a failed join shows its details and copies them without secrets', async () => {
+  const document = installFakeDom();
+  const { mount } = await import('../../js/ui/overlays/popup.js');
+  const { h } = await import('../../js/util/dom.js');
+  const params = { h: '192.168.1.20', p: 47000, u: 'ufrag123', w: 'password456', f: 'fp789', t: 'token000' };
+  const copied = [];
+  const ctx = {
+    h, i18n, el: document.body, sound: { play() {} }, icon: () => document.createElement('i'),
+    log: { ...quietLog, entries: () => [{ t: 0, level: 'info', msg: 'pwd password456' }] },
+    game: { failure: { params, mode: 'first', cause: 'open-timeout', ms: 17000, info: null }, actions: {} },
+    describePhone: async () => ['Brave 159, Android 17'],
+    copyText: async (text) => { copied.push(text); },
+  };
+  mount(ctx, { reason: 'nogame', reconnect: false });
+  await tick();
+  const box = findTestId(document.body, 'popup-details');
+  assert.match(box.textContent, /192\.168\.1\.20:47000/);
+  assert.match(box.textContent, /Brave 159, Android 17/);
+  fire(findTestId(document.body, 'popup-copy'), 'click');
+  await tick();
+  assert.equal(copied.length, 1);
+  assert.match(copied[0], /open-timeout/);
+  assert.ok(!copied[0].includes('password456'));
+  assert.equal(findTestId(document.body, 'popup-copy').textContent, EN['port.detailsCopied']);
+  installFakeDom();
+  const el = globalThis.document.body;
+  mount({ ...ctx, el }, { reason: 'gamefull', reconnect: false });
+  assert.equal(findTestId(el, 'popup-details'), null, 'only for a failed connection');
+});

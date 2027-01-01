@@ -212,3 +212,11 @@ test('oversized messages are rejected', async () => {
   tr.recvText('{"t":"joined"}');
   assert.equal(link.sendMsg({ TypeString: 'X', Text: 'x'.repeat(70000) }), false);
 });
+
+test('the end of a link carries what the transport knows about it', async () => {
+  const { clock, tr, ends } = await setup({ open: false });
+  tr.info = () => ({ ice: 'checking', sent: 24, answered: 0 });
+  clock.advance(17000);
+  assert.deepEqual(ends()[0].info, { ice: 'checking', sent: 24, answered: 0 });
+  assert.equal(ends()[0].cause, 'open-timeout');
+});

@@ -26,6 +26,13 @@ the service worker work there. On a phone the page must be served over https.
   shutdown), `pause`, `leave`, `reconnecting`, `bad-connection`.
   Example: `#demo=holding:look-at-tv&overlay=pause`.
 
+## Details of a failed connection
+
+The "could not reach the game" and "connection lost" popups show technical details
+(`js/net/diagnose.js`): browser, phone, network, permissions, the game's address, how far
+WebRTC got and how many checks were answered. COPY DETAILS adds the end of the log. Nothing is
+sent anywhere, and the secrets of the QR code are left out.
+
 ## Structure
 
 - `index.html` (CSP, see the contract), `manifest.webmanifest`, `sw.js`,

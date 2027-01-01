@@ -63,6 +63,7 @@ export function createGame(opts = {}) {
   let params = null; // join params in use (from the QR or lastJoin)
   let everJoined = false;
   let popup = null;
+  let failure = null; // the last connection that ended by itself, for the details in the popup
   let recon = null; // { startedAt, attempt, retry, deadline }
   let conn = null; // per link: { gotVersion, gotSession, sessionId, requested, assigned, timer, lastTouch }
   let unwatch = null;
@@ -130,6 +131,9 @@ export function createGame(opts = {}) {
     resources.reset();
     machine.newConnection();
     conn = { mode, gotVersion: false, gotSession: false, sessionId: 0, requested: false, assigned: false, timer: null, lastTouch: 0 };
+    failure = null;
+    const since = clock.now();
+    const mine = params;
     const my = createLink({ params, uid, transportFactory, clock, log, timing: linkTiming });
     link = my;
     my.on('pending', () => {
@@ -138,7 +142,11 @@ export function createGame(opts = {}) {
     my.on('joined', () => link === my && onJoined());
     my.on('msg', (m) => link === my && onMsg(m));
     my.on('content', (tid, data) => link === my && downloads.binary(tid, data));
-    my.on('end', (e) => link === my && onEnd(e));
+    my.on('end', (e) => {
+      if (link !== my) return;
+      failure = { params: mine, mode, cause: e.cause, reason: e.reason, ms: clock.now() - since, info: e.info || null };
+      onEnd(e);
+    });
     my.on('state', () => em.emit('link', my.state));
     if (mode === 'first') {
       profile.takePlace(tab);
@@ -394,6 +402,7 @@ export function createGame(opts = {}) {
     get view() { return machine.view; },
     get overlays() { return overlays(); },
     get popup() { return popup; },
+    get failure() { return failure; },
     get state() { return machine.state; },
     resources: {
       url: (guid) => store.url(guid),

@@ -134,6 +134,8 @@ export const EN = {
   'port.ok': 'OK',
   'port.close': 'CLOSE',
   'port.reconnect': 'CONNECT AGAIN',
+  'port.copyDetails': 'COPY DETAILS',
+  'port.detailsCopied': 'COPIED',
   'port.debugLog': 'Log',
   'port.demoIndex': 'Demo screens',
 };

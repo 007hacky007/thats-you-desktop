@@ -289,12 +289,13 @@ export function createApp(options) {
 }
 
 // A stand-in game for #demo=...: no connection, actions are only logged.
-export function createDemoGame({ view, popup = null, overlays = [], log = console, lastRxAgo = 0, state = {} } = {}) {
+export function createDemoGame({ view, popup = null, overlays = [], log = console, lastRxAgo = 0, state = {}, failure = null } = {}) {
   const listeners = new Map();
   const game = {
     view: { seq: 1, variant: '', data: {}, ...view },
     overlays,
     popup,
+    failure,
     state: {
       phase: 'lobby', playerId: 2, slotId: 0, jokers: 2, scenario: -1, roundType: 0, question: '',
       profile: { name: 'Alex', cardId: 'CARD_3', isGuest: false, portraitUrl: null }, connected: true,
